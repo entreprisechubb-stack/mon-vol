@@ -1,5 +1,5 @@
 /* Mon Vol — garde l'appli, la carte et la 3D sur le téléphone pour le mode avion */
-const CACHE = 'monvol-v3', TILES = 'monvol-tiles';
+const CACHE = 'monvol-v4', TILES = 'monvol-tiles';
 const LOCAL = ['./', 'index.html', 'app.css', 'app.js', 'data.js', 'scene3d.js', 'd3-geo.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png'];
 const REMOTE = [
   'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
@@ -12,7 +12,7 @@ const LIVE = /adsb\.lol|airplanes\.live|opensky-network\.org|tile\.openstreetmap
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);
-    await c.addAll(LOCAL);
+    await c.addAll(LOCAL.map(u => new Request(u, { cache: 'reload' })));   // toujours la dernière version
     await Promise.all(REMOTE.map(async u => {
       try { const r = await fetch(u, { mode: 'cors' }); if (!r.ok) throw new Error(r.status); await c.put(u, r); }
       catch (err) { try { await c.put(u, await fetch(u, { mode: 'no-cors' })); } catch (e2) { /* hors ligne : on réessaiera */ } }
@@ -46,7 +46,7 @@ self.addEventListener('fetch', e => {
     const c = await caches.open(CACHE);
     const hit = await c.match(req, { ignoreSearch: same });
     if (hit && !same) return hit;                            // bibliothèques figées : le cache suffit
-    const net = fetch(req).then(r => { if (r && (r.ok || r.type === 'opaque')) c.put(req, r.clone()); return r; }).catch(() => null);
+    const net = fetch(same ? new Request(req.url, { cache: 'no-cache' }) : req).then(r => { if (r && (r.ok || r.type === 'opaque')) c.put(req, r.clone()); return r; }).catch(() => null);
     if (hit) { e.waitUntil(net); return hit; }               // appli : réponse immédiate, mise à jour en fond
     const r = await net;
     if (r) return r;
