@@ -12,7 +12,7 @@ const st = { ready: false, loading: false, visible: false, mode: 'ext', cfg: nul
 let renderer, scene, camera, world, earth, earthTex, patch, cloudLayer, puffs, halo, sky, stars, sunLight, hemi, amb;
 let plane = null, skin = null, cabin = null, me = null, meHead = null, myRing = null, lights = null, marker, routeLine, trackLine, apMarks = [];
 let raf = 0, lastT = 0, lastTrack = 0, prevHdg = null, bank = 0, pitch = 0, lastPuff = null;
-const orbit = { ext: { th: -2.5, ph: 0.25, d: 95 }, cabin: { th: 0, ph: 0.15, d: 1.6 }, globe: { th: 0.3, ph: 0.55, d: 2.9 * R }, win: { yaw: 0.15, pitch: -0.28, fov: 62 } };
+const orbit = { ext: { th: -2.5, ph: 0.25, d: 95 }, cabin: { th: 0, ph: 0.15, d: 1.6 }, globe: { th: 0.3, ph: 1.0, d: 2.35 * R }, win: { yaw: 0.15, pitch: -0.28, fov: 62 } };
 const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
 function loadScript(u) { return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => ko(new Error('Impossible de charger la 3D (' + u.split('/')[2] + ')')); document.head.appendChild(s); }); }
@@ -311,10 +311,11 @@ function buildPlane() {
   const L = c.layout, zLEr = g.zRow(L.wing[0]) - 0.9, zTEr = g.zRow(L.wing[1]) + 0.6, span = 17 * k;
   const zLEt = zLEr + span * 0.5, zTEt = zLEt + 1.7 * k;
   const wingMat = new T.MeshPhongMaterial({ color: 0xd8dde3, shininess: 40, specular: 0x555555, side: T.DoubleSide });
-  const wingShape = new T.Shape(); wingShape.moveTo(r * 0.6, -zLEr); wingShape.lineTo(span, -zLEt); wingShape.lineTo(span, -zTEt); wingShape.lineTo(r * 0.6, -zTEr); wingShape.closePath();
+  const poly = pts2 => { const s = new T.Shape(); s.moveTo(pts2[0][0], pts2[0][1]); pts2.slice(1).forEach(q => s.lineTo(q[0], q[1])); s.closePath(); return s; };
   const yW = -0.55 * r;
   [1, -1].forEach(sd => {
-    const wg = new T.ExtrudeGeometry(wingShape, { depth: 0.32 * k, bevelEnabled: false }); wg.rotateX(-Math.PI / 2); wg.translate(0, -0.16 * k, 0); if (sd < 0) wg.scale(-1, 1, 1);
+    const wingShape = poly([[sd * r * 0.6, -zLEr], [sd * span, -zLEt], [sd * span, -zTEt], [sd * r * 0.6, -zTEr]]);
+    const wg = new T.ExtrudeGeometry(wingShape, { depth: 0.32 * k, bevelEnabled: false }); wg.rotateX(-Math.PI / 2); wg.translate(0, -0.16 * k, 0);
     const w = new T.Mesh(wg, wingMat); w.position.y = yW; w.rotation.z = sd * 0.085; skin.add(w);
     const wl = new T.Mesh(new T.BoxGeometry(0.12 * k, 1.6 * k, 1.3 * k), wingMat);
     wl.position.set(sd * span, yW + span * Math.tan(0.085) + 0.7 * k, zLEt + 0.9 * k); wl.rotation.z = -sd * 0.12; skin.add(wl);
@@ -326,8 +327,8 @@ function buildPlane() {
     const lip = new T.Mesh(new T.TorusGeometry(0.82 * k, 0.07 * k, 8, 28), new T.MeshPhongMaterial({ color: 0xb9c1ca })); lip.position.set(ex, ey, ez - 1.8 * k); skin.add(lip);
     const py = new T.Mesh(new T.BoxGeometry(0.22 * k, 1.0 * k, 2.6 * k), wingMat); py.position.set(ex, ey + 0.85 * k, ez + 0.6 * k); skin.add(py);
     // stabilisateurs
-    const hs = new T.Shape(); hs.moveTo(0.3 * r, -(zT - 6.6 * k)); hs.lineTo(6.4 * k, -(zT - 2.7 * k)); hs.lineTo(6.4 * k, -(zT - 1.5 * k)); hs.lineTo(0.3 * r, -(zT - 3.3 * k)); hs.closePath();
-    const hg = new T.ExtrudeGeometry(hs, { depth: 0.2 * k, bevelEnabled: false }); hg.rotateX(-Math.PI / 2); if (sd < 0) hg.scale(-1, 1, 1);
+    const hs = poly([[sd * 0.3 * r, -(zT - 6.6 * k)], [sd * 6.4 * k, -(zT - 2.7 * k)], [sd * 6.4 * k, -(zT - 1.5 * k)], [sd * 0.3 * r, -(zT - 3.3 * k)]]);
+    const hg = new T.ExtrudeGeometry(hs, { depth: 0.2 * k, bevelEnabled: false }); hg.rotateX(-Math.PI / 2);
     const h = new T.Mesh(hg, wingMat); h.position.y = r * 0.42; h.rotation.z = sd * 0.1; skin.add(h);
   });
   // dérive aux couleurs corail
@@ -420,7 +421,7 @@ function buildCabin(g) {
   me = buildMe(c.perso, c.colors); me.position.set(xsMe, yF, zr); cabin.add(me);
   const side = xsMe < -0.01 ? -1 : xsMe > 0.01 ? 1 : -1;
   const winX = xs[side < 0 ? 0 : xs.length - 1];
-  st.seat = { row: myRow, x: xsMe, z: zr, side, head: new T.Vector3(xsMe, yF + 1.27, zr + 0.04), eye: new T.Vector3(winX + side * 0.06, yF + 1.16, zr + 0.02), win: new T.Vector3(side * (Math.sqrt(Math.max(0, r * r - wy * wy)) + 0.04), wy, zr - 0.08), isWin: myL === 0 || myL === letters.length - 1 };
+  st.seat = { row: myRow, x: xsMe, z: zr, side, head: new T.Vector3(xsMe, yF + 1.27, zr + 0.04), eye: new T.Vector3(winX + side * 0.2, yF + 1.12, zr - 0.02), win: new T.Vector3(side * (Math.sqrt(Math.max(0, r * r - wy * wy)) + 0.04), wy, zr - 0.08), isWin: myL === 0 || myL === letters.length - 1 };
   myRing = new T.Mesh(new T.RingGeometry(0.2, 0.3, 32), new T.MeshBasicMaterial({ color: 0xff6a45, side: T.DoubleSide, fog: false }));
   myRing.position.copy(st.seat.win); myRing.rotation.y = side * Math.PI / 2; skin.add(myRing);
 }
@@ -536,7 +537,7 @@ function updateTrack() {
 function applyMode() {
   if (!plane) return;
   const m = st.mode, inside = m === 'cabin' || m === 'window';
-  skin.userData.fus.visible = !inside; myRing.visible = !inside; cabin.visible = inside; me.visible = inside; meHead.visible = m !== 'window';
+  skin.userData.fus.visible = !inside; myRing.visible = !inside; cabin.visible = inside; me.visible = m === 'cabin'; meHead.visible = true;
   marker.visible = m === 'globe'; halo.visible = m === 'globe'; sky.visible = m !== 'globe';
   if (puffs) puffs.visible = m !== 'globe';
   routeLine.visible = m === 'globe' && !!(st.cfg && st.cfg.dep && st.cfg.arr && st.cfg.dep !== st.cfg.arr);
@@ -588,10 +589,10 @@ function input() {
 }
 function resetCabinOrbit() {
   const s = st.seat; if (!s) return;
-  const d = new T.Vector3(-s.side * 1.3, 0.35, -0.75);
+  const d = new T.Vector3(-s.side * 1.2, 0.32, -0.95);
   orbit.cabin.d = d.length(); orbit.cabin.th = Math.atan2(d.x, d.z); orbit.cabin.ph = Math.asin(d.y / orbit.cabin.d);
-  orbit.win.yaw = 0.15; orbit.win.pitch = st.seat.isWin ? -0.28 : -0.18;
-  orbit.ext.th = s.side < 0 ? -2.3 : 2.3;
+  orbit.win.yaw = 0.1; orbit.win.pitch = -0.24;
+  orbit.ext.th = s.side < 0 ? -2.3 : 2.3; orbit.ext.d = 42 * st.geo.k + 18;
 }
 
 /* ---------- soleil réel (jour / nuit) ---------- */
@@ -663,13 +664,14 @@ function frame(now) {
     sky.material.uniforms.top.value.copy(C.t); sky.material.uniforms.hor.value.copy(C.h); sky.material.uniforms.sunDir.value.copy(sun);
     sky.position.copy(camera.position);
     const globe = st.mode === 'globe';
-    if (globe) { scene.background = C.black || (C.black = new T.Color(0x02040a)); scene.fog.near = 1e7; scene.fog.far = 2e7; sunLight.intensity = 1.25; hemi.intensity = 0.0; amb.intensity = 0.07; stars.material.opacity = 0.9; }
+    if (globe) { scene.background = C.black || (C.black = new T.Color(0x02040a)); scene.fog.near = 1e7; scene.fog.far = 2e7; sunLight.intensity = 1.5; hemi.intensity = 0.0; amb.intensity = 0.08; stars.material.opacity = 0.9; }
     else {
       scene.background = C.h; scene.fog.color.copy(C.h); const hz = Math.sqrt(2 * R * hU); scene.fog.near = Math.max(250, hz * 0.15); scene.fog.far = Math.max(1500, hz * 1.2);
-      sunLight.intensity = 0.85 * Math.max(0, Math.min(1, (sinEl + 0.04) / 0.14)); hemi.intensity = 0.12 + 0.35 * k.day; amb.intensity = 0.05 + 0.08 * k.day;
+      sunLight.intensity = 0.85 * Math.max(0, Math.min(1, (sinEl + 0.04) / 0.14)); hemi.intensity = 0.12 + 0.35 * k.day; amb.intensity = 0.05 + 0.08 * k.day + 0.2 * k.night + (st.mode === 'cabin' || st.mode === 'window' ? 0.25 : 0);
       hemi.color.copy(C.t).lerp(C.white || (C.white = new T.Color(0xffffff)), 0.5); stars.material.opacity = k.night * 0.9 + k.dusk * 0.25;
     }
     stars.position.copy(camera.position);
+    if (puffMat) { const lv = Math.min(1, 0.22 + 0.78 * Math.max(k.day, globe ? 1 : 0) + 0.25 * k.dusk); puffMat.color.setRGB(lv, lv * (0.96 + 0.04 * k.day), lv * (1.02 - 0.06 * k.dusk)); }
     skin.userData.fus.material.emissiveIntensity = (1 - k.day) * 0.9;
     cloudLayer.rotation.y += dt * 0.00002;
 

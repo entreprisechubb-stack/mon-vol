@@ -539,7 +539,7 @@ function paintMap() {
   }
   cx.textBaseline = 'middle'; cx.textAlign = 'center';
   if (WORLD.fc && k !== 'plan') {
-    cx.beginPath(); WORLD.feats.forEach(ft => path(ft)); cx.strokeStyle = k === 'sat' ? 'rgba(255,255,255,.45)' : 'rgba(92,78,44,.5)'; cx.lineWidth = k === 'sat' ? 0.9 : 0.8; cx.stroke();
+    cx.beginPath(); WORLD.feats.forEach(ft => path(ft)); cx.strokeStyle = k === 'sat' ? 'rgba(255,255,255,.28)' : 'rgba(92,78,44,.5)'; cx.lineWidth = 0.8; cx.stroke();
     if (Z >= 2.3 && Z <= 7) countryLabels().forEach(c => {
       const px = c.a * (WZ / (2 * Math.PI)) ** 2; if (px < 5000 || px > 4e6) return;
       const q = pr(c.c); if (!q || q[0] < -50 || q[0] > w + 50 || q[1] < -20 || q[1] > h + 20) return;
