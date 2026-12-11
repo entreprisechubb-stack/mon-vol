@@ -474,9 +474,10 @@ function placeCamera(res) {
     const g = st.geo, s = st.seat; plane.updateMatrixWorld();
     const up = new T.Vector3(0, 1, 0).transformDirection(plane.matrixWorld);
     if (m === 'cabin') {
-      const loc = sph(orbit.cabin).add(s.head);
+      const head = me && me.visible && meP ? me.position.clone().add(new T.Vector3(0, meP.state === 'sit' ? 1.27 : meP.headY - 0.05, 0)) : s.head;
+      const loc = sph(orbit.cabin).add(head);
       loc.x = Math.max(-g.wall + 0.12, Math.min(g.wall - 0.12, loc.x)); loc.y = Math.max(g.yF + 0.25, Math.min(g.yC - 0.08, loc.y)); loc.z = Math.max(g.zF + 0.15, Math.min(g.zB - 0.15, loc.z));
-      camera.position.copy(plane.localToWorld(loc)); camera.up.copy(up); camera.lookAt(plane.localToWorld(s.head.clone()));
+      camera.position.copy(plane.localToWorld(loc)); camera.up.copy(up); camera.lookAt(plane.localToWorld(head.clone()));
     } else {
       const w = orbit.win, sd = s.side, t0 = performance.now() / 1000;
       const dir = new T.Vector3(sd * Math.cos(w.pitch) * Math.cos(w.yaw), Math.sin(w.pitch), -Math.cos(w.pitch) * Math.sin(w.yaw));
@@ -576,6 +577,12 @@ function frame(now) {
       if (!MVA.ready) MVA.build(T, { skin, geo: st.geo, skyMat: sky.material, cfg: st.cfg, sunLocal, skyColors, C });
       if (st.airCfg !== st.cfg) { st.airCfg = st.cfg; MVA.setPerso(st.cfg); }
       const res = MVA.update(dt, nowMs, sch, info); st.air = res; window.MV3D.sub = res.sub;
+      if (res.key !== st.lastAirKey) {
+        st.lastAirKey = res.key;
+        const AIRCAM = { arrivee: 0.35, enregistrement: 0.9, securite: 0.6, repas: 2.7, porte: -1.25, embarquement: -1.9 };
+        if (AIRCAM[res.key] != null) Object.assign(orbit.air, { th: AIRCAM[res.key], ph: 0.32, d: 5.5 });
+        if (res.follow === 'plane') Object.assign(orbit.aplane, { th: 2.3, ph: 0.22, d: 80 });
+      }
       placeCamera(res);
       renderer.render(MVA.scene, camera);
       res.labels.forEach(l => lab(l.key, l.text, l.pos, l.cls));

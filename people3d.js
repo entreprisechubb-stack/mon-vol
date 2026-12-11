@@ -71,7 +71,7 @@ function head(P, o, hr, y) {
     P.add(box(hr * 0.36, hr * (o.g === 'h' ? 0.08 : 0.05), hr * 0.08), brow, s * hr * 0.36, y + hr * 0.38, -hr * 0.92, 0, 0, s * (o.g === 'h' ? 0.04 : -0.14));
   });
   P.add(cone(hr * 0.15, hr * 0.38, 6), dk, 0, y - hr * 0.08, -hr * 1.0, -Math.PI / 2);
-  P.add(tor(hr * 0.26, hr * 0.055, 5, 10, Math.PI), lips, 0, y - hr * 0.44, -hr * 0.92, 0, 0, Math.PI);
+  P.add(tor(hr * 0.2, hr * 0.045, 5, 10, Math.PI), lips, 0, y - hr * 0.46, -hr * 0.93, 0, 0, Math.PI);
   // barbe
   const stub = mix(skin, hairC, 0.5);
   if (o.beard === 'courte') P.add(sph(hr * 1.015, 14, 8, Math.PI, Math.PI, 0.6 * Math.PI, 0.32 * Math.PI), stub, 0, y, 0, 0, 0, 0, 0.95, 1.08, 1);
@@ -91,7 +91,7 @@ function head(P, o, hr, y) {
   if (h === 'herisse') for (let i = 0; i < 11; i++) { const a = i * 2.4, e = 0.8 + (i % 3) * 0.22, d = new T.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)); if (d.z < -0.5) continue; const m = new T.Matrix4().compose(d.clone().multiplyScalar(hr * 1.08).add(new T.Vector3(0, y + hr * 0.08, hr * 0.05)), _q().setFromUnitVectors(new T.Vector3(0, 1, 0), d), new T.Vector3(1, 1, 1)); P.addM(cone(hr * 0.18, hr * 0.55, 5), hairC, m); }
   if (h === 'crete') P.add(box(hr * 0.32, hr * 0.65, hr * 1.9), hairC, 0, y + hr * 1.05, hr * 0.12);
   if (h === 'boucles') for (let i = 0; i < 26; i++) { const a = i * 2.39996, e = 0.2 + (i / 26) * 1.2, d = new T.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)); if (d.z < -0.35 && d.y < 0.75) continue; P.add(sph(hr * 0.38, 7, 5), hairC, d.x * hr * 1.02, y + d.y * hr * 1.02 + hr * 0.08, d.z * hr * 1.02); }
-  if (h === 'afro') { P.add(sph(hr * 1.42, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hairC, 0, y + hr * 0.55, hr * 0.42); [-1, 1].forEach(s => P.add(sph(hr * 0.68, 9, 7), hairC, s * hr * 0.9, y - hr * 0.05, hr * 0.42)); P.add(sph(hr, 10, 8), hairC, 0, y, hr * 0.78); }
+  if (h === 'afro') { P.add(sph(hr * 1.3, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hairC, 0, y + hr * 0.5, hr * 0.38); [-1, 1].forEach(s => P.add(sph(hr * 0.6, 9, 7), hairC, s * hr * 0.88, y - hr * 0.05, hr * 0.4)); P.add(sph(hr, 10, 8), hairC, 0, y, hr * 0.78); }
   // accessoires
   const blk = C('#1d232b');
   if (o.acc === 'casque') { P.add(tor(hr * 1.16, hr * 0.12, 6, 18, Math.PI), blk, 0, y, 0); [-1, 1].forEach(s => { P.add(cyl(hr * 0.44, hr * 0.44, hr * 0.36, 12), blk, s * hr * 1.12, y - hr * 0.1, 0, 0, 0, Math.PI / 2); P.add(cyl(hr * 0.2, hr * 0.2, hr * 0.38, 10), acc, s * hr * 1.15, y - hr * 0.1, 0, 0, 0, Math.PI / 2); }); }
