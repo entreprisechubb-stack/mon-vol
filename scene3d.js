@@ -12,7 +12,7 @@ const st = { ready: false, loading: false, visible: false, mode: 'ext', cfg: nul
 let renderer, scene, camera, world, earth, earthTex, patch, cloudLayer, puffs, halo, sky, stars, sunLight, hemi, amb;
 let plane = null, skin = null, cabin = null, me = null, meHead = null, myRing = null, lights = null, marker, routeLine, trackLine, apMarks = [];
 let raf = 0, lastT = 0, lastTrack = 0, prevHdg = null, bank = 0, pitch = 0, lastPuff = null;
-const orbit = { ext: { th: -2.5, ph: 0.25, d: 95 }, cabin: { th: 0, ph: 0.15, d: 1.6 }, globe: { th: 0.3, ph: 1.0, d: 2.35 * R }, win: { yaw: 0.15, pitch: -0.28, fov: 62 } };
+const orbit = { ext: { th: -2.5, ph: 0.25, d: 95 }, cabin: { th: 0, ph: 0.15, d: 1.6 }, globe: { th: 0, ph: 1.3, d: 2.35 * R }, win: { yaw: 0.15, pitch: -0.28, fov: 62 } };
 const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
 function loadScript(u) { return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => ko(new Error('Impossible de charger la 3D (' + u.split('/')[2] + ')')); document.head.appendChild(s); }); }
@@ -220,7 +220,7 @@ function build() {
   sky = new T.Mesh(new T.SphereGeometry(1000, 32, 16), new T.ShaderMaterial({
     uniforms: { top: { value: new T.Color() }, hor: { value: new T.Color() }, sunDir: { value: new T.Vector3(0, 1, 0) }, sunCol: { value: new T.Color(1, 0.9, 0.7) } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vDir; void main(){ vec3 d = normalize(vDir); float h = d.y; vec3 c = mix(hor, top, smoothstep(-0.02, 0.5, h)); c = mix(hor * 0.6, c, smoothstep(-0.3, 0.0, h)); float s = max(dot(d, normalize(sunDir)), 0.0); c += sunCol * (pow(s, 1200.0) * 3.0 + pow(s, 14.0) * 0.22); gl_FragColor = vec4(c, 1.0); }',
+    fragmentShader: 'uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vDir; void main(){ vec3 d = normalize(vDir); float h = d.y; vec3 c = mix(hor, top, smoothstep(-0.02, 0.5, h)); c = mix(hor * 0.6, c, smoothstep(-0.3, 0.0, h)); float s = max(dot(d, normalize(sunDir)), 0.0); float vis = smoothstep(-0.12, 0.03, normalize(sunDir).y); c += sunCol * (pow(s, 1200.0) * 3.0 + pow(s, 14.0) * 0.22) * vis; gl_FragColor = vec4(c, 1.0); }',
     side: T.BackSide, depthWrite: false, depthTest: false, fog: false
   }));
   sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
@@ -421,7 +421,7 @@ function buildCabin(g) {
   me = buildMe(c.perso, c.colors); me.position.set(xsMe, yF, zr); cabin.add(me);
   const side = xsMe < -0.01 ? -1 : xsMe > 0.01 ? 1 : -1;
   const winX = xs[side < 0 ? 0 : xs.length - 1];
-  st.seat = { row: myRow, x: xsMe, z: zr, side, head: new T.Vector3(xsMe, yF + 1.27, zr + 0.04), eye: new T.Vector3(winX + side * 0.2, yF + 1.12, zr - 0.02), win: new T.Vector3(side * (Math.sqrt(Math.max(0, r * r - wy * wy)) + 0.04), wy, zr - 0.08), isWin: myL === 0 || myL === letters.length - 1 };
+  st.seat = { row: myRow, x: xsMe, z: zr, side, head: new T.Vector3(xsMe, yF + 1.27, zr + 0.04), eye: new T.Vector3(winX + side * 0.1, yF + 1.12, zr - 0.04), win: new T.Vector3(side * (Math.sqrt(Math.max(0, r * r - wy * wy)) + 0.04), wy, zr - 0.08), isWin: myL === 0 || myL === letters.length - 1 };
   myRing = new T.Mesh(new T.RingGeometry(0.2, 0.3, 32), new T.MeshBasicMaterial({ color: 0xff6a45, side: T.DoubleSide, fog: false }));
   myRing.position.copy(st.seat.win); myRing.rotation.y = side * Math.PI / 2; skin.add(myRing);
 }
@@ -591,7 +591,7 @@ function resetCabinOrbit() {
   const s = st.seat; if (!s) return;
   const d = new T.Vector3(-s.side * 1.2, 0.32, -0.95);
   orbit.cabin.d = d.length(); orbit.cabin.th = Math.atan2(d.x, d.z); orbit.cabin.ph = Math.asin(d.y / orbit.cabin.d);
-  orbit.win.yaw = 0.1; orbit.win.pitch = -0.24;
+  orbit.win.yaw = 0.12; orbit.win.pitch = -0.14;
   orbit.ext.th = s.side < 0 ? -2.3 : 2.3; orbit.ext.d = 42 * st.geo.k + 18;
 }
 
