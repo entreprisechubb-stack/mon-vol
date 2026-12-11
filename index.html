@@ -44,7 +44,7 @@
             <div class="pass-grid">
               <div><small>Passager</small><b id="pName">—</b></div>
               <div><small>Siège</small><b id="pSeat">—</b></div>
-              <div><small>Distance</small><b id="pDist">—</b></div>
+              <div><small>Départ</small><b id="pDist">—</b></div>
               <div><small>Durée estimée</small><b id="pDur">—</b></div>
             </div>
           </div>
@@ -57,6 +57,15 @@
           <button class="swap" id="swapBtn" aria-label="Inverser départ et arrivée">⇄</button>
           <div class="field"><label for="arrIn">Arrivée</label><div class="ac"><input id="arrIn" autocomplete="off" placeholder="Ville ou code (ex. JFK)"><ul class="ac-list" id="arrList" role="listbox"></ul></div></div>
         </div>
+
+        <div class="when">
+          <div class="field"><label for="depDate">Date du vol</label><input class="txt" type="date" id="depDate"></div>
+          <div class="field"><label for="depTime">Heure de départ (heure locale)</label><input class="txt" type="time" id="depTime"></div>
+          <div class="field"><label for="flightNo">N° de vol (optionnel)</label><input class="txt" id="flightNo" placeholder="ex. AF006" maxlength="8" autocomplete="off"></div>
+          <div class="field"><label for="gateIn">Porte (si tu la connais)</label><input class="txt" id="gateIn" placeholder="ex. K42" maxlength="5" autocomplete="off"></div>
+        </div>
+        <h3 class="sub">Ton parcours le jour du vol</h3>
+        <ol class="timeline" id="timeline"></ol>
 
         <h2>2. Ta place dans l'avion</h2>
         <div class="seg" id="layoutSeg">
@@ -73,6 +82,8 @@
             <div class="opt"><span>Prénom</span><input class="txt" id="nameIn" maxlength="16" placeholder="Ton prénom"></div>
             <div class="opt"><span>Modèles prêts (touche pour l'essayer, puis change ce que tu veux)</span><div class="presets" id="presets"></div></div>
             <div class="opt"><span>Genre</span><div class="chips" id="optG"></div></div>
+            <div class="opt"><span>Taille</span><div class="chips" id="optTaille"></div></div>
+            <div class="opt"><span>Corpulence</span><div class="chips" id="optCorpu"></div></div>
             <div class="opt"><span>Peau</span><div class="sw" id="optSkin"></div></div>
             <div class="opt"><span>Coiffure</span><div class="chips" id="optHair"></div></div>
             <div class="opt"><span>Couleur des cheveux</span><div class="sw" id="optHairC"></div></div>
@@ -80,6 +91,8 @@
             <div class="opt"><span>Tenue</span><div class="chips" id="optStyle"></div></div>
             <div class="opt"><span>Couleur de la tenue</span><div class="sw" id="optTop"></div></div>
             <div class="opt"><span>Accessoire</span><div class="chips" id="optAcc"></div></div>
+            <div class="opt"><span>Couleur de la valise</span><div class="sw" id="optValise"></div></div>
+            <div class="opt"><span>Couleur du sac à dos</span><div class="sw" id="optSac"></div></div>
             <button class="btn ghost small" id="randBtn">Au hasard</button>
           </div>
         </div>
@@ -104,6 +117,7 @@
             <li>Garde l'appli ouverte, écran allumé : une page web ne suit pas le GPS quand l'écran est éteint. Ton trajet est gardé, la ligne reprend dès que tu rouvres.</li>
             <li>La veille, avec le wifi : ouvre l'appli et touche « Télécharger » pour la carte satellite de ton trajet.</li>
             <li>En vol, touche l'avion sur la carte pour passer en 3D.</li>
+            <li>Le jour du vol, l'onglet 3D suit ton parcours à l'aéroport à la même heure que toi. Si ton vol est retardé, touche « Retard +15 min ».</li>
           </ol>
         </details>
       </div>
@@ -157,6 +171,7 @@
       <div class="load3d" id="load3d">Chargement de la 3D…</div>
       <div id="labels"></div>
       <div class="modes" id="modes3d">
+        <button data-m="airport" aria-pressed="false">Aéroport</button>
         <button data-m="ext" aria-pressed="true">Dehors</button>
         <button data-m="cabin" aria-pressed="false">Cabine</button>
         <button data-m="window" aria-pressed="false">Hublot</button>
@@ -164,6 +179,11 @@
       </div>
       <div class="hint3d" id="hint3d">Glisse pour tourner · pince pour zoomer</div>
       <div class="err err3d" id="err3d"></div>
+      <div class="trip" id="trip">
+        <div class="trip-top"><b id="tripStep">—</b><span id="tripCount" class="num"></span></div>
+        <div class="trip-sub" id="tripSub"></div>
+        <div class="trip-row"><span id="tripNext"></span><span class="trip-btns"><span id="delayInfo"></span><button class="btn ghost small" id="delayMinus">−15 min</button><button class="btn ghost small" id="delayPlus">Retard +15 min</button></span></div>
+      </div>
       <div class="strip">
         <div><small>Altitude</small><b id="dAlt">—</b></div>
         <div><small>Vitesse</small><b id="dSpd">—</b></div>
@@ -184,6 +204,8 @@
 <script src="d3-geo.js"></script>
 <script src="data.js"></script>
 <script src="app.js"></script>
+<script src="people3d.js"></script>
+<script src="airport3d.js"></script>
 <script src="scene3d.js"></script>
 </body>
 </html>

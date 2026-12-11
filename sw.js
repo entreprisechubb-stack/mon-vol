@@ -1,6 +1,6 @@
 /* Mon Vol — garde l'appli, la carte et la 3D sur le téléphone pour le mode avion */
-const CACHE = 'monvol-v5', TILES = 'monvol-tiles';
-const LOCAL = ['./', 'index.html', 'app.css', 'app.js', 'data.js', 'scene3d.js', 'd3-geo.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png'];
+const CACHE = 'monvol-v6', TILES = 'monvol-tiles';
+const LOCAL = ['./', 'index.html', 'app.css', 'app.js', 'data.js', 'scene3d.js', 'people3d.js', 'airport3d.js', 'd3-geo.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png'];
 const REMOTE = [
   'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
   'https://cdn.jsdelivr.net/npm/datamaps@0.5.9/dist/datamaps.world.min.js',

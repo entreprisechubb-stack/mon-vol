@@ -8,11 +8,11 @@ const R = 16000;              // rayon de la Terre dans la scène (l'avion est a
 const KM = R / 6371;          // unités de scène par km
 const ALT_X = 5;              // altitude exagérée ×5
 let T = null;
-const st = { ready: false, loading: false, visible: false, mode: 'ext', cfg: null, pos: null, disp: null, track: [], trackDirty: true, dirtyCfg: true, err: false, geo: null };
+const st = { ready: false, loading: false, visible: false, mode: 'ext', auto: true, air: null, rollT: null, cfg: null, pos: null, disp: null, track: [], trackDirty: true, dirtyCfg: true, err: false, geo: null };
 let renderer, scene, camera, world, earth, earthTex, patch, cloudLayer, puffs, halo, sky, stars, sunLight, hemi, amb;
-let plane = null, skin = null, cabin = null, me = null, meHead = null, myRing = null, lights = null, marker, routeLine, trackLine, apMarks = [];
+let plane = null, skin = null, cabin = null, me = null, meP = null, meHead = null, myRing = null, lights = null, marker, routeLine, trackLine, apMarks = [];
 let raf = 0, lastT = 0, lastTrack = 0, prevHdg = null, bank = 0, pitch = 0, lastPuff = null;
-const orbit = { ext: { th: -2.5, ph: 0.25, d: 95 }, cabin: { th: 0, ph: 0.15, d: 1.6 }, globe: { th: 0, ph: 1.3, d: 2.35 * R }, win: { yaw: 0.15, pitch: -0.28, fov: 62 } };
+const orbit = { air: { th: 0.7, ph: 0.38, d: 5.5 }, aplane: { th: 2.3, ph: 0.22, d: 80 }, ext: { th: -2.5, ph: 0.25, d: 95 }, cabin: { th: 0, ph: 0.15, d: 1.6 }, globe: { th: 0, ph: 1.3, d: 2.35 * R }, win: { yaw: 0.15, pitch: -0.28, fov: 62 } };
 const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
 function loadScript(u) { return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => ko(new Error('Impossible de charger la 3D (' + u.split('/')[2] + ')')); document.head.appendChild(s); }); }
@@ -32,13 +32,17 @@ window.MV3D = {
   },
   setConfig(c) { st.cfg = c; st.dirtyCfg = true; },
   mode(m) { setMode(m); },
+  sub: '',
   update(p, track) { st.pos = p; st.track = track || []; st.trackDirty = true; }
 };
 st.cfg = MV.cfg(); st.pos = MV.S.pos; st.track = MV.trackPts();
 document.querySelectorAll('#modes3d button').forEach(b => b.onclick = () => setMode(b.dataset.m));
-const HINTS = { ext: "Glisse pour tourner autour de l'avion · pince pour zoomer", cabin: 'Ta place · glisse pour tourner autour de toi', window: 'Par le hublot · glisse pour regarder dehors', globe: 'La Terre en ce moment · jour et nuit réels' };
-function setMode(m) {
+window.MV3D.isAuto = () => st.auto;
+const HINTS = { airport: 'Ton parcours en temps réel · glisse pour tourner, pince pour zoomer', ext: "Glisse pour tourner autour de l'avion · pince pour zoomer", cabin: 'Ta place · glisse pour tourner autour de toi', window: 'Par le hublot · glisse pour regarder dehors', globe: 'La Terre en ce moment · jour et nuit réels' };
+function setMode(m, auto) {
+  if (!auto) st.auto = m === 'airport';
   st.mode = m;
+  $('#v-3d').classList.toggle('airport', m === 'airport');
   document.querySelectorAll('#modes3d button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
   $('#hint3d').textContent = HINTS[m];
   if (st.ready) applyMode();
@@ -52,7 +56,7 @@ async function boot() {
     build();
     st.ready = true; $('#load3d').style.display = 'none';
     if (MV.WORLD.feats.length) paintEarth(); else MV.WORLD.listeners.push(() => { if (st.ready) { paintEarth(); lastPuff = null; } });
-    setMode(st.mode);
+    setMode(st.mode, true);
     if (st.visible) { lastT = performance.now(); raf = requestAnimationFrame(frame); }
   } catch (e) { showErr(e); }
   st.loading = false;
@@ -206,6 +210,7 @@ function liveryCanvases(geo) {
 
 /* ---------- construction de la scène ---------- */
 function build() {
+  window.MVP.init(T);
   renderer = new T.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   $('#three').appendChild(renderer.domElement);
@@ -401,120 +406,28 @@ function buildCabin(g) {
     if (!isMe && !free && rnd() < 0.62) pax.push([x, z]);
   }));
   [cush, back, head].forEach(o => { o.frustumCulled = false; cabin.add(o); });
-  // autres passagers
-  const PSK = [0xf2d3bd, 0xe2b08a, 0xc28859, 0x8a5838, 0x5a3825], PHR = [0x241912, 0x4a3020, 0x8c5528, 0xd8b064, 0xbdbdbd, 0x111111], PTP = [0x3d6fb0, 0x9a3b3b, 0x3d8a5a, 0xd9a43a, 0x6b4fa0, 0xe6e6e6, 0x2a2f36, 0x2a8c8c];
-  const torso = new T.InstancedMesh(new T.CylinderGeometry(0.15, 0.18, 0.56, 12), lam(0xffffff, 0.22), pax.length);
-  const legs = new T.InstancedMesh(new T.BoxGeometry(0.33, 0.14, 0.46), lam(0x2c333d, 0.22), pax.length);
-  const heads = new T.InstancedMesh(new T.SphereGeometry(0.105, 14, 10), lam(0xffffff, 0.25), pax.length);
-  const hair = new T.InstancedMesh(new T.SphereGeometry(0.112, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), lam(0xffffff, 0.2), pax.length);
-  E.set(0.3, 0, 0); const Qh = new T.Quaternion().setFromEuler(E);
-  pax.forEach(([x, z], i) => {
-    M.makeTranslation(x, yF + 0.8, z + 0.02); torso.setMatrixAt(i, M); torso.setColorAt(i, col.setHex(PTP[Math.floor(rnd() * PTP.length)]));
-    M.makeTranslation(x, yF + 0.53, z - 0.18); legs.setMatrixAt(i, M);
-    M.makeTranslation(x, yF + 1.2, z + 0.05); heads.setMatrixAt(i, M); heads.setColorAt(i, col.setHex(PSK[Math.floor(rnd() * PSK.length)]));
-    P.set(x, yF + 1.215, z + 0.06); M.compose(P, Qh, S1); hair.setMatrixAt(i, M); hair.setColorAt(i, col.setHex(PHR[Math.floor(rnd() * PHR.length)]));
-  });
-  if (pax.length) [torso, legs, heads, hair].forEach(o => { o.frustumCulled = false; cabin.add(o); });
+  // autres passagers : vrais personnages assis, regroupés en une seule géométrie
+  {
+    const MVP = window.MVP, R2 = rng(41), temps = [];
+    MVP.quality = 0.55;
+    for (let i = 0; i < 22; i++) { const p = MVP.makePerson(MVP.random(R2, R2() < 0.1 ? 'kid' : R2() < 0.15 ? 'senior' : 'adult')); p.state = 'sit'; p.seatY = 0.45; p.update(0); const l = []; MVP.bake(p, new T.Matrix4(), l); temps.push(MVP.merge(l)); }
+    MVP.quality = 1;
+    const list = pax.map(([x, z]) => ({ g: temps[Math.floor(rnd() * temps.length)], c: null, m: new T.Matrix4().makeTranslation(x, yF, z + 0.02) }));
+    if (list.length) { const pm = new T.Mesh(MVP.merge(list), MVP.MAT); pm.frustumCulled = false; cabin.add(pm); }
+  }
 
   // toi
   const zr = g.zRow(myRow), xsMe = xs[myL];
-  me = buildMe(c.perso, c.colors); me.position.set(xsMe, yF, zr); cabin.add(me);
+  meP = window.MVP.makePerson(c.personOpts); meP.state = 'sit'; meP.seatY = 0.45; meP.update(0);
+  me = meP.root; me.position.set(xsMe, yF, zr); cabin.add(me); meHead = me;
+  const aisles = []; let li0 = 0; g.L.groups.forEach((n, gi) => { li0 += n; if (gi < g.L.groups.length - 1) aisles.push((xs[li0 - 1] + xs[li0]) / 2); });
+  const aisleX = aisles.reduce((b, x) => Math.abs(x - xsMe) < Math.abs(b - xsMe) ? x : b, aisles[0] || 0);
   const side = xsMe < -0.01 ? -1 : xsMe > 0.01 ? 1 : -1;
   const winX = xs[side < 0 ? 0 : xs.length - 1];
-  st.seat = { row: myRow, x: xsMe, z: zr, side, head: new T.Vector3(xsMe, yF + 1.27, zr + 0.04), eye: new T.Vector3(winX + side * 0.1, yF + 1.12, zr - 0.04), win: new T.Vector3(side * (Math.sqrt(Math.max(0, r * r - wy * wy)) + 0.04), wy, zr - 0.08), isWin: myL === 0 || myL === letters.length - 1 };
+  st.seat = { row: myRow, x: xsMe, z: zr, side, head: new T.Vector3(xsMe, yF + 1.27, zr + 0.04), eye: new T.Vector3(winX + side * 0.1, yF + 1.12, zr - 0.04), win: new T.Vector3(side * (Math.sqrt(Math.max(0, r * r - wy * wy)) + 0.04), wy, zr - 0.08), isWin: myL === 0 || myL === letters.length - 1, aisleX };
   myRing = new T.Mesh(new T.RingGeometry(0.2, 0.3, 32), new T.MeshBasicMaterial({ color: 0xff6a45, side: T.DoubleSide, fog: false }));
   myRing.position.copy(st.seat.win); myRing.rotation.y = side * Math.PI / 2; skin.add(myRing);
 }
-function buildMe(p, C) {
-  const grp = new T.Group(), hd = new T.Group(), man = p.g === 'h';
-  const skinC = C.SKIN[p.skin] || C.SKIN[0], hairC = C.HAIRC[p.hairC] || C.HAIRC[0], topC = C.TOPS[p.top] || C.TOPS[0], accC = C.TOPS[(p.top + 3) % C.TOPS.length];
-  const sleeves = p.style && p.style !== 'tshirt';
-  const mS = lam(skinC, 0.3), mH = lam(hairC, 0.2), mT = lam(topC, 0.25), mTd = lam(new T.Color(topC).multiplyScalar(0.72), 0.2), mP = lam(p.style === 'costume' ? topC : 0x2b3442, 0.22);
-  const mK = new T.MeshBasicMaterial({ color: 0x151515 }), mA = lam(accC, 0.25), mW = lam(0xf4f4f4, 0.35);
-  const add = (geo, mat, x, y, z, rx, ry, rz, parent) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, rz || 0); (parent || grp).add(m); return m; };
-  const sh = man ? 0.235 : 0.21;
-  // jambes, bras
-  [-1, 1].forEach(s => {
-    add(new T.CylinderGeometry(0.075, 0.07, 0.44, 12), mP, s * 0.09, 0.53, -0.18, Math.PI / 2);
-    add(new T.CylinderGeometry(0.065, 0.055, 0.44, 12), mP, s * 0.09, 0.27, -0.4);
-    add(new T.BoxGeometry(0.11, 0.08, 0.25), p.style === 'costume' ? lam(0x1a1a1a, 0.2) : lam(0xf2f2f2, 0.3), s * 0.09, 0.04, -0.46);
-    add(new T.CylinderGeometry(man ? 0.058 : 0.05, man ? 0.05 : 0.045, 0.3, 10), mT, s * sh, 0.93, 0.05, 0, 0, s * 0.12);
-    add(new T.CylinderGeometry(0.046, 0.04, 0.28, 10), sleeves ? mT : mS, s * (sh - 0.015), 0.79, -0.1, Math.PI / 2);
-    add(new T.SphereGeometry(0.045, 10, 8), mS, s * (sh - 0.015), 0.79, -0.26);
-  });
-  // buste selon homme / femme
-  const torso = add(new T.CylinderGeometry(man ? 0.18 : 0.155, man ? 0.19 : 0.18, 0.56, 16), mT, 0, 0.82, 0.03, 0.08);
-  const shs = add(new T.SphereGeometry(0.19, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mT, 0, 1.07, 0.05); shs.scale.set(man ? 1.25 : 1.05, 0.45, 0.8);
-  add(new T.CylinderGeometry(0.048, 0.055, 0.1, 10), mS, 0, 1.14, 0.04);
-  // tenue
-  if (p.style === 'sweat') {
-    const hood = add(new T.SphereGeometry(0.13, 16, 10), mTd, 0, 1.13, 0.15); hood.scale.set(1.15, 0.55, 0.7);
-    [-1, 1].forEach(s => add(new T.CylinderGeometry(0.006, 0.006, 0.13, 6), mW, s * 0.035, 1.0, -0.165, 0.1));
-  }
-  if (p.style === 'chemise') {
-    [-1, 1].forEach(s => add(new T.BoxGeometry(0.08, 0.045, 0.012), mW, s * 0.045, 1.115, -0.115, 0.2, 0, s * 0.55));
-    for (let i = 0; i < 4; i++) add(new T.SphereGeometry(0.008, 6, 4), mTd, 0, 1.04 - i * 0.09, -0.147 - i * 0.004);
-  }
-  if (p.style === 'costume') {
-    add(new T.BoxGeometry(0.08, 0.24, 0.012), mW, 0, 1.0, -0.15, 0.08);
-    add(new T.BoxGeometry(0.035, 0.22, 0.014), lam(0xb3263a, 0.25), 0, 0.98, -0.157, 0.08);
-    [-1, 1].forEach(s => add(new T.BoxGeometry(0.05, 0.2, 0.014), mTd, s * 0.055, 1.0, -0.153, 0.08, 0, -s * 0.25));
-  }
-  if (p.style === 'doudoune') {
-    [0.66, 0.8, 0.94].forEach(y => { const t = add(new T.TorusGeometry(man ? 0.188 : 0.172, 0.022, 8, 24), mT, 0, y, 0.03 + (y - 0.82) * 0.08, Math.PI / 2 + 0.08); t.scale.set(1, 1, 1); });
-    add(new T.CylinderGeometry(0.075, 0.085, 0.08, 16, 1, true), mT, 0, 1.14, 0.04).material.side = T.DoubleSide;
-  }
-  torso.userData.style = p.style;
-  // tête
-  grp.add(hd); hd.position.set(0, 1.27, 0.04);
-  const h = add(new T.SphereGeometry(0.11, 24, 16), mS, 0, 0, 0, 0, 0, 0, hd); h.scale.set(1, 1.08, 1);
-  [-1, 1].forEach(s => { add(new T.SphereGeometry(0.014, 8, 6), mK, s * 0.038, 0.015, -0.098, 0, 0, 0, hd); add(new T.SphereGeometry(0.022, 8, 6), mS, s * 0.108, 0.0, 0.005, 0, 0, 0, hd); });
-  [-1, 1].forEach(s => add(new T.BoxGeometry(man ? 0.038 : 0.032, man ? 0.009 : 0.005, 0.008), lam(new T.Color(hairC).multiplyScalar(0.8), 0.1), s * 0.039, 0.045, -0.104, 0, 0, s * (man ? 0 : -0.15), hd));
-  add(new T.SphereGeometry(0.018, 8, 6), mS, 0, -0.012, -0.108, 0, 0, 0, hd);
-  const beardFull = p.beard === 'barbe';
-  add(new T.TorusGeometry(0.03, 0.006, 6, 14, Math.PI), new T.MeshBasicMaterial({ color: 0x7a3b2e }), 0, -0.038, beardFull ? -0.123 : -0.103, 0, 0, Math.PI, hd);
-  // barbe
-  if (p.beard === 'courte') { const m = lam(hairC, 0.15); m.transparent = true; m.opacity = 0.5; add(new T.SphereGeometry(0.1125, 20, 10, Math.PI, Math.PI, 0.56 * Math.PI, 0.36 * Math.PI), m, 0, 0, 0, 0, 0, 0, hd).scale.set(1, 1.08, 1); }
-  if (beardFull) add(new T.SphereGeometry(0.119, 20, 10, Math.PI, Math.PI, 0.55 * Math.PI, 0.4 * Math.PI), mH, 0, 0, 0, 0, 0, 0, hd).scale.set(1, 1.08, 1.02);
-  if (p.beard === 'moustache' || p.beard === 'bouc' || beardFull) add(new T.SphereGeometry(0.028, 10, 6), mH, 0, -0.026, beardFull ? -0.121 : -0.106, 0, 0, 0, hd).scale.set(1.7, 0.45, 0.6);
-  if (p.beard === 'bouc') add(new T.SphereGeometry(0.03, 10, 8), mH, 0, -0.088, -0.088, 0, 0, 0, hd).scale.set(1, 1.3, 0.7);
-  // cheveux
-  const cap = r0 => new T.SphereGeometry(r0, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.52);
-  const hairStyle = p.hair === 'rase' ? 'degrade' : p.hair;
-  if (['court', 'long', 'queue', 'chignon', 'tresses', 'herisse'].includes(hairStyle)) add(cap(0.119), mH, 0, 0.01, 0.012, 0.3, 0, 0, hd);
-  if (hairStyle === 'degrade' || hairStyle === 'crete') add(cap(0.1135), lam(hairC, 0.1), 0, 0.005, 0.01, 0.28, 0, 0, hd);
-  if (hairStyle === 'long') add(new T.CylinderGeometry(0.115, 0.13, 0.3, 16, 1, false, -Math.PI / 2, Math.PI), mH, 0, -0.12, 0.02, 0, 0, 0, hd).material.side = T.DoubleSide;
-  if (hairStyle === 'chignon') add(new T.SphereGeometry(0.055, 12, 10), mH, 0, 0.1, 0.09, 0, 0, 0, hd);
-  if (hairStyle === 'queue') { add(new T.SphereGeometry(0.034, 10, 8), mA, 0, 0.03, 0.118, 0, 0, 0, hd); add(new T.CylinderGeometry(0.03, 0.012, 0.2, 10), mH, 0, -0.07, 0.14, 0.25, 0, 0, hd); }
-  if (hairStyle === 'tresses') [-1, 1].forEach(s => { add(new T.CylinderGeometry(0.02, 0.016, 0.32, 8), mH, s * 0.075, -0.17, 0.05, 0.1, 0, 0, hd); add(new T.SphereGeometry(0.02, 8, 6), mA, s * 0.075, -0.34, 0.035, 0, 0, 0, hd); });
-  if (hairStyle === 'herisse') { const up = new T.Vector3(0, 1, 0), rr = rng(8); for (let i = 0; i < 12; i++) { const a = rr() * Math.PI * 2, e = 0.75 + rr() * 0.7, d = new T.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)); const c = add(new T.ConeGeometry(0.02, 0.06, 6), mH, d.x * 0.12, d.y * 0.12 + 0.01, d.z * 0.12 + 0.01, 0, 0, 0, hd); c.quaternion.setFromUnitVectors(up, d); } }
-  if (hairStyle === 'crete') add(new T.BoxGeometry(0.035, 0.07, 0.2), mH, 0, 0.115, 0.015, 0, 0, 0, hd);
-  if (hairStyle === 'boucles') {
-    const rr = rng(4);
-    for (let i = 0; i < 34; i++) { const a = rr() * Math.PI * 2, e = 0.15 + rr() * 1.25, d = new T.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)); if (d.z < -0.35 && d.y < 0.75) continue; add(new T.SphereGeometry(0.042, 8, 6), mH, d.x * 0.112, d.y * 0.112 + 0.01, d.z * 0.112, 0, 0, 0, hd); }
-  }
-  if (hairStyle === 'afro') {
-    add(new T.SphereGeometry(0.155, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), mH, 0, 0.065, 0.045, 0, 0, 0, hd);
-    [-1, 1].forEach(s => add(new T.SphereGeometry(0.075, 12, 10), mH, s * 0.098, -0.005, 0.045, 0, 0, 0, hd));
-    add(new T.SphereGeometry(0.11, 14, 10), mH, 0, 0.0, 0.085, 0, 0, 0, hd);
-  }
-  // accessoires
-  if (p.acc === 'casque') {
-    add(new T.TorusGeometry(0.128, 0.013, 8, 24, Math.PI), lam(0x1d232b, 0.2), 0, 0.0, 0.0, 0, 0, 0, hd);
-    [-1, 1].forEach(s => { add(new T.CylinderGeometry(0.048, 0.048, 0.04, 16), lam(0x1d232b, 0.2), s * 0.125, -0.01, 0, 0, 0, Math.PI / 2, hd); add(new T.CylinderGeometry(0.02, 0.02, 0.042, 12), mA, s * 0.127, -0.01, 0, 0, 0, Math.PI / 2, hd); });
-  }
-  if (p.acc === 'casquette') { add(new T.SphereGeometry(0.122, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mA, 0, 0.02, 0.01, 0.12, 0, 0, hd); add(new T.CylinderGeometry(0.105, 0.105, 0.012, 24, 1, false, Math.PI / 2, Math.PI), mA, 0, 0.035, -0.06, 0.12, 0, 0, hd); }
-  if (p.acc === 'lunettes' || p.acc === 'solaires') {
-    [-1, 1].forEach(s => { add(new T.TorusGeometry(0.028, 0.0055, 6, 18), mK, s * 0.04, 0.015, -0.112, 0, 0, 0, hd); if (p.acc === 'solaires') add(new T.CircleGeometry(0.028, 18), new T.MeshBasicMaterial({ color: 0x0d1014 }), s * 0.04, 0.015, -0.113, 0, Math.PI, 0, hd); });
-    add(new T.BoxGeometry(0.024, 0.006, 0.006), mK, 0, 0.018, -0.114, 0, 0, 0, hd);
-  }
-  if (p.acc === 'bonnet') { add(new T.SphereGeometry(0.124, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), mA, 0, 0.012, 0.01, 0.2, 0, 0, hd); add(new T.SphereGeometry(0.04, 10, 8), lam(0xf3f3f3, 0.3), 0, 0.135, 0.03, 0, 0, 0, hd); }
-  if (p.acc === 'chapeau') { const hc = lam(new T.Color(accC).multiplyScalar(0.6), 0.2); add(new T.CylinderGeometry(0.2, 0.2, 0.012, 28), hc, 0, 0.075, 0.01, 0.12, 0, 0, hd); add(new T.CylinderGeometry(0.1, 0.118, 0.11, 24), hc, 0, 0.13, 0.02, 0.12, 0, 0, hd); add(new T.CylinderGeometry(0.119, 0.119, 0.025, 24, 1, true), mA, 0, 0.09, 0.012, 0.12, 0, 0, hd).material.side = T.DoubleSide; }
-  if (p.acc === 'masque') add(new T.CylinderGeometry(0.119, 0.119, 0.045, 20, 1, true, Math.PI / 2, Math.PI), mA, 0, 0.06, 0, 0, 0, 0, hd).material.side = T.DoubleSide;
-  meHead = hd;
-  return grp;
-}
-
 /* ---------- route, trajet, aéroports ---------- */
 function updateRoute() {
   const c = st.cfg; apMarks.forEach(m => world.remove(m)); apMarks = [];
@@ -537,7 +450,7 @@ function updateTrack() {
 function applyMode() {
   if (!plane) return;
   const m = st.mode, inside = m === 'cabin' || m === 'window';
-  skin.userData.fus.visible = !inside; myRing.visible = !inside; cabin.visible = inside; me.visible = m === 'cabin'; meHead.visible = true;
+  skin.userData.fus.visible = !inside; myRing.visible = !inside; cabin.visible = inside; me.visible = m === 'cabin';
   marker.visible = m === 'globe'; halo.visible = m === 'globe'; sky.visible = m !== 'globe';
   if (puffs) puffs.visible = m !== 'globe';
   routeLine.visible = m === 'globe' && !!(st.cfg && st.cfg.dep && st.cfg.arr && st.cfg.dep !== st.cfg.arr);
@@ -546,8 +459,15 @@ function applyMode() {
   camera.fov = m === 'window' ? orbit.win.fov : 55; camera.updateProjectionMatrix();
 }
 function sph(o) { return new T.Vector3(o.d * Math.cos(o.ph) * Math.sin(o.th), o.d * Math.sin(o.ph), o.d * Math.cos(o.ph) * Math.cos(o.th)); }
-function placeCamera() {
+function placeCamera(res) {
   const m = st.mode;
+  if (m === 'airport') {
+    const o = res.follow === 'plane' ? orbit.aplane : orbit.air, tg = res.target, p = sph(o).add(tg);
+    if (res.inside) { p.x = Math.max(-25.4, Math.min(25.4, p.x)); p.y = Math.max(0.4, Math.min(8.6, p.y)); p.z = Math.max(-69.4, Math.min(29.4, p.z)); }
+    if (res.inBridge) { p.x = Math.max(26.6, p.x); p.y = Math.max(0.6, Math.min(2.4, p.y)); p.z = Math.max(-51.1, Math.min(-48.9, p.z)); }
+    if (res.follow === 'plane') p.y = Math.max(window.MVA.ground() + 2, p.y);
+    camera.up.set(0, 1, 0); camera.position.copy(p); camera.lookAt(tg); return;
+  }
   if (m === 'ext') { camera.up.set(0, 1, 0); camera.position.copy(sph(orbit.ext)); camera.lookAt(0, 0, 0); }
   else if (m === 'globe') { const tg = world.position; camera.up.set(0, 1, 0); camera.position.copy(sph(orbit.globe)).add(tg); camera.lookAt(tg); }
   else {
@@ -569,7 +489,8 @@ function input() {
   const el = renderer.domElement, pts = new Map(); let pinch = 0;
   const zoom = f => {
     const m = st.mode;
-    if (m === 'ext') orbit.ext.d = Math.max(22 * st.geo.k, Math.min(2500, orbit.ext.d / f));
+    if (m === 'airport') { if (st.air && st.air.follow === 'plane') orbit.aplane.d = Math.max(25, Math.min(700, orbit.aplane.d / f)); else orbit.air.d = Math.max(1.6, Math.min(30, orbit.air.d / f)); }
+    else if (m === 'ext') orbit.ext.d = Math.max(22 * st.geo.k, Math.min(2500, orbit.ext.d / f));
     else if (m === 'cabin') orbit.cabin.d = Math.max(0.55, Math.min(3.4, orbit.cabin.d / f));
     else if (m === 'globe') orbit.globe.d = Math.max(1.25 * R, Math.min(8 * R, orbit.globe.d / f));
     else { orbit.win.fov = Math.max(28, Math.min(80, orbit.win.fov / f)); camera.fov = orbit.win.fov; camera.updateProjectionMatrix(); }
@@ -581,7 +502,7 @@ function input() {
     if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom(d / pinch); pinch = d; return; }
     const dx = (e.clientX - p0[0]) * 0.006, dy = (e.clientY - p0[1]) * 0.006, m = st.mode;
     if (m === 'window') { const w = orbit.win, sd = st.seat.side; w.yaw = Math.max(-1.25, Math.min(1.25, w.yaw - dx * sd * 0.7)); w.pitch = Math.max(-1.1, Math.min(0.6, w.pitch + dy * 0.7)); }
-    else { const o = orbit[m]; o.th -= dx; o.ph = Math.max(m === 'globe' ? -1.4 : -0.5, Math.min(1.45, o.ph + dy)); }
+    else { const o = m === 'airport' ? (st.air && st.air.follow === 'plane' ? orbit.aplane : orbit.air) : orbit[m]; o.th -= dx; o.ph = Math.max(m === 'globe' ? -1.4 : m === 'airport' ? -0.1 : -0.5, Math.min(1.45, o.ph + dy)); }
   });
   const up = e => { pts.delete(e.pointerId); pinch = 0; };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
@@ -605,6 +526,11 @@ function sunLL(date) {
   let lon = (ra / rad / 15 - gmst) * 15; lon = ((lon % 360) + 540) % 360 - 180;
   return [dec / rad, lon];
 }
+function sunLocal(now) {
+  const c = st.cfg, la = c && c.dep ? c.dep.lat : 48.86, lo = c && c.dep ? c.dep.lon : 2.35, [sLa, sLo] = sunLL(now);
+  const S = latLon(sLa, sLo, 1), U = latLon(la, lo, 1), E = new T.Vector3(-Math.sin(lo * rad), 0, -Math.cos(lo * rad)), N = new T.Vector3().crossVectors(U, E);
+  return new T.Vector3(S.dot(E), S.dot(U), -S.dot(N)).normalize();
+}
 const C = {};
 function skyColors(sinEl) {
   if (!C.dT) Object.assign(C, { dT: new T.Color(0x2b66c9), dH: new T.Color(0xaed5f4), sT: new T.Color(0x2b3b72), sH: new T.Color(0xf39a62), nT: new T.Color(0x02040b), nH: new T.Color(0x0e1b3a), t: new T.Color(), h: new T.Color() });
@@ -627,10 +553,51 @@ function frame(now) {
   raf = requestAnimationFrame(frame);
   try {
     const dt = Math.min(0.1, (now - lastT) / 1000 || 0.016); lastT = now;
-    if (st.dirtyCfg && st.cfg) { st.dirtyCfg = false; buildPlane(); updateRoute(); resetCabinOrbit(); }
+    if (st.dirtyCfg && st.cfg) { st.dirtyCfg = false; const lk = st.cfg.layoutKey; buildPlane(); updateRoute(); resetCabinOrbit(); if (window.MVA.ready && st.lastLayout && st.lastLayout !== lk) window.MVA.ready = false; st.lastLayout = lk; }
     if (!plane) return;
     const el = $('#three'), w = el.clientWidth, h = el.clientHeight;
     if (renderer.domElement.width !== Math.round(w * renderer.getPixelRatio()) || renderer.domElement.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
+    frameId++;
+    // ton parcours : quelle étape maintenant ?
+    const nowMs = Date.now(), sch = MV.schedule ? MV.schedule() : null, ph = sch ? MV.phaseAt(nowMs) : null;
+    let info = null, key = ph ? ph.key : null;
+    if (key === 'decollage' || key === 'vol') {
+      const gps = MV.S.src === 'gps' && MV.S.pos;
+      if (gps && !st.rollT && (MV.S.pos.spd || 0) < 35) info = { hold: true, holdTau: 0, waiting: true, forceKey: 'decollage' };
+      else if (gps) { if (!st.rollT) st.rollT = nowMs; const tr = (nowMs - st.rollT) / 1000; if (tr < 180) info = { hold: true, holdTau: tr, forceKey: 'decollage' }; }
+      if (info) key = 'decollage';
+    } else st.rollT = null;
+    if (st.auto && key) {
+      const want = ['cabine'].includes(key) ? 'cabin' : key === 'vol' ? 'ext' : 'airport';
+      if (want !== st.mode) setMode(want, true);
+    }
+    if (st.mode === 'airport') {
+      const MVA = window.MVA;
+      if (!MVA.ready) MVA.build(T, { skin, geo: st.geo, skyMat: sky.material, cfg: st.cfg, sunLocal, skyColors, C });
+      if (st.airCfg !== st.cfg) { st.airCfg = st.cfg; MVA.setPerso(st.cfg); }
+      const res = MVA.update(dt, nowMs, sch, info); st.air = res; window.MV3D.sub = res.sub;
+      placeCamera(res);
+      renderer.render(MVA.scene, camera);
+      res.labels.forEach(l => lab(l.key, l.text, l.pos, l.cls));
+      hideOld();
+      return;
+    }
+    window.MV3D.sub = '';
+    // montée à bord : ton personnage arrive dans l'allée et s'assoit
+    if (meP && st.seat) {
+      const s = st.seat, g2 = st.geo, before = ph && ['avant', 'arrivee', 'enregistrement', 'securite', 'repas', 'porte', 'embarquement'].includes(ph.key);
+      me.visible = st.mode === 'cabin' && !before;
+      let state = 'sit', x = s.x, z = s.z, yaw = 0;
+      if (ph && ph.key === 'cabine') {
+        const z0 = g2.zF + 0.6, d = s.z - z0, t1 = d / 0.8, lat = Math.abs(s.x - s.aisleX), t2 = t1 + 6, t3 = t2 + lat / 0.6, tau = ph.tau;
+        if (tau < t1) { state = 'walk'; x = s.aisleX; z = z0 + 0.8 * tau; yaw = Math.PI; }
+        else if (tau < t2) { state = 'lift'; x = s.aisleX; z = s.z; yaw = Math.PI; }
+        else if (tau < t3) { state = 'walk'; x = s.aisleX + (s.x - s.aisleX) * (tau - t2) / (t3 - t2); z = s.z; yaw = Math.atan2(-(s.x - s.aisleX), 0); }
+        if (meP.bag) meP.bag.visible = tau < t1 + 3;
+        window.MV3D.sub = tau < t1 ? 'Avance dans l’allée' : tau < t2 ? 'Range son sac dans le coffre' : tau < t3 ? 'Rejoint sa place' : 'Assis à sa place ' + st.cfg.seat;
+      } else if (meP.bag) meP.bag.visible = false;
+      me.position.set(x, g2.yF, z); me.rotation.y = yaw; meP.state = state; meP.speed = 0.8; meP.update(dt);
+    }
 
     // position affichée qui glisse en douceur vers la vraie
     const tp = targetPos(), d = st.disp;
@@ -685,12 +652,16 @@ function frame(now) {
     placeCamera();
     renderer.render(scene, camera);
     labels();
+    hideOld();
   } catch (e) { cancelAnimationFrame(raf); raf = 0; showErr(e); }
 }
 const labEls = {};
+let frameId = 0;
+function hideOld() { for (const k in labEls) if (labEls[k]._f !== frameId) labEls[k].style.display = 'none'; }
 function lab(key, txt, v, cls) {
   let el = labEls[key];
   if (!el) { el = labEls[key] = document.createElement('div'); el.className = 'lab ' + (cls || ''); $('#labels').appendChild(el); }
+  el._f = frameId;
   if (!v) { el.style.display = 'none'; return; }
   const p = v.clone().project(camera), w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
   if (p.z > 1 || p.x < -1.2 || p.x > 1.2 || p.y < -1.2 || p.y > 1.2) { el.style.display = 'none'; return; }
@@ -699,7 +670,7 @@ function lab(key, txt, v, cls) {
 function labels() {
   const c = st.cfg, m = st.mode, name = (c && c.perso.name) || 'Moi', seat = c ? c.seat : '';
   plane.updateMatrixWorld();
-  lab('me', `${name} · ${seat}`, m === 'ext' ? plane.localToWorld(st.seat.win.clone()) : m === 'cabin' ? plane.localToWorld(st.seat.head.clone().add(new T.Vector3(0, 0.2, 0))) : m === 'globe' ? new T.Vector3(0, R * 0.06, 0) : null, 'me');
+  lab('me', `${name} · ${seat}`, m === 'ext' ? plane.localToWorld(st.seat.win.clone()) : m === 'cabin' ? (me.visible ? plane.localToWorld(me.position.clone().add(new T.Vector3(0, meP.headY + 0.25 - (meP.state === 'sit' ? 0.42 : 0), 0))) : null) : m === 'globe' ? new T.Vector3(0, R * 0.06, 0) : null, 'me');
   apMarks.forEach((a, i) => { const v = m === 'globe' ? a.getWorldPosition(new T.Vector3()) : null; if (v && v.clone().sub(camera.position).dot(v.clone().sub(world.position)) > 0) lab('ap' + i, '', null); else lab('ap' + i, a.userData.code, v); });
   if (apMarks.length < 2) { lab('ap0', '', null); lab('ap1', '', null); }
 }

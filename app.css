@@ -188,3 +188,28 @@ main{position:relative;overflow:hidden}
 .seg2 button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .credit{font-size:11px;color:#e8eef3;background:rgba(10,22,34,.6);padding:2px 8px;border-radius:6px}
 .see3d{margin-top:10px;width:100%}
+
+/* v3 : horaires, parcours, aéroport */
+.when{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.when .txt{color-scheme:dark}
+h3.sub{font:600 17px/1.2 Barlow,sans-serif;color:var(--mute);margin:18px 0 8px}
+.timeline{list-style:none;margin:0;padding:0;display:grid;gap:2px;border-left:2px solid var(--line);margin-left:6px}
+.timeline li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:10px;padding:5px 0 5px 14px;position:relative;font-size:15px}
+.timeline li::before{content:"";position:absolute;left:-6px;top:12px;width:10px;height:10px;border-radius:50%;background:var(--panel2);border:2px solid var(--bg)}
+.timeline li.done{color:var(--mute)}
+.timeline li.done::before{background:var(--mute)}
+.timeline li.cur{color:#fff;font-weight:600}
+.timeline li.cur::before{background:var(--accent);box-shadow:0 0 0 4px rgba(255,106,69,.25)}
+.timeline li b{font-size:17px}
+.trip{display:none;position:absolute;left:10px;right:10px;bottom:10px;z-index:4;background:rgba(10,22,34,.88);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+#v-3d.trip-on .trip{display:block}
+#v-3d.trip-on .strip{display:none}
+.trip-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.trip-top b{font:600 20px/1.15 "Barlow Condensed",Barlow,sans-serif}
+.trip-top span{font-size:14px;color:var(--warn);white-space:nowrap}
+.trip-sub{font-size:15px;color:#e6eef4;margin:2px 0 6px;min-height:1.4em}
+.trip-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.trip-btns{display:flex;gap:6px;align-items:center}
+.trip-btns .btn{min-height:34px;padding:0 10px;font-size:13px}
+.modes button{padding:0 10px}
+@media(max-width:440px){.modes button{padding:0 7px;font-size:13px}.modes{gap:2px}}

@@ -7,6 +7,7 @@ Elle suit ton avion **en temps réel grâce au GPS du téléphone**. Le GPS reç
 - **Carte** : une carte satellite façon Google Maps (images NASA), ou le plan OpenStreetMap avec internet. Touche l'avion pour passer en 3D. Elle montre l'altitude, la vitesse, le temps restant, l'heure d'arrivée et le pays ou l'océan survolé.
 - **3D** : l'avion au-dessus de la Terre (jour et nuit réels), la cabine avec ton personnage assis à ta place, la vue par le hublot, le globe.
 - **Radar** : les avions autour de toi en direct (il faut internet : au sol ou avec le wifi de bord).
+- **Ton parcours à l'aéroport, en temps réel** : entre la date et l'heure de départ dans « Mon vol ». Le jour J, l'onglet 3D (vue « Aéroport ») montre ton personnage à la même heure que toi : arrivée en taxi, enregistrement avec la pièce d'identité et la valise, sécurité, repas, attente à la porte, embarquement par la passerelle, installation à ta place, repoussage, roulage et décollage. Bouton « Retard +15 min » si ton vol est retardé.
 - **Vol de démo** : pour tout essayer chez toi.
 
 ## Mettre l'appli en ligne (une seule fois, gratuit)

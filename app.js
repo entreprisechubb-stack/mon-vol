@@ -28,7 +28,8 @@ const TOPS = ['#ff6a45', '#2f80ed', '#27ae60', '#f2c94c', '#9b51e0', '#f1f1f1', 
 const GENRES = [['h', 'Homme'], ['f', 'Femme']];
 const HAIRS = [['court', 'Court'], ['degrade', 'Dégradé'], ['herisse', 'Hérissé'], ['long', 'Long'], ['queue', 'Queue de cheval'], ['chignon', 'Chignon'], ['boucles', 'Boucles'], ['afro', 'Afro'], ['tresses', 'Tresses'], ['crete', 'Crête'], ['chauve', 'Chauve']];
 const BEARDS = [['aucune', 'Aucune'], ['courte', 'De 3 jours'], ['barbe', 'Barbe'], ['moustache', 'Moustache'], ['bouc', 'Bouc']];
-const STYLES = [['tshirt', 'T-shirt'], ['sweat', 'Sweat à capuche'], ['chemise', 'Chemise'], ['costume', 'Costume'], ['doudoune', 'Doudoune']];
+const STYLES = [['tshirt', 'T-shirt'], ['sweat', 'Sweat à capuche'], ['chemise', 'Chemise'], ['costume', 'Costume'], ['doudoune', 'Doudoune'], ['robe', 'Robe']];
+const TAILLES = [['0', 'Petite'], ['1', 'Moyenne'], ['2', 'Grande']], CORPUS = [['0', 'Mince'], ['1', 'Moyenne'], ['2', 'Forte']];
 const ACCS = [['aucun', 'Aucun'], ['casque', 'Casque audio'], ['casquette', 'Casquette'], ['lunettes', 'Lunettes'], ['solaires', 'Lunettes de soleil'], ['bonnet', 'Bonnet'], ['chapeau', 'Chapeau'], ['masque', 'Masque de nuit']];
 const PRESETS = [
   { g: 'h', skin: 1, hair: 'degrade', hairC: 0, beard: 'courte', style: 'sweat', top: 7, acc: 'casque' },
@@ -43,7 +44,7 @@ const PRESETS = [
 function loadPerso() {
   const saved = LS.get('perso', null);
   if (saved && !saved.g) Object.assign(saved, { g: 'f', beard: 'aucune', style: 'tshirt' });   // personnage de la 1re version
-  const p = Object.assign({ name: 'Moi' }, PRESETS[0], saved || {});
+  const p = Object.assign({ name: 'Moi', taille: 1, corpu: 1, valise: 1, sac: 7 }, PRESETS[0], saved || {});
   if (p.hair === 'rase') p.hair = 'degrade';
   return p;
 }
@@ -53,6 +54,7 @@ const S = {
   layout: LS.get('layout', 'long'), seat: LS.get('seat', '23A'),
   perso: loadPerso(),
   track: LS.get('track', []), trackKey: LS.get('trackKey', ''),
+  depDate: LS.get('depDate', ''), depTime: LS.get('depTime', ''), flightNo: LS.get('flightNo', ''), gateIn: LS.get('gateIn', ''), delay: LS.get('delay', 0),
   pos: null, hist: [], src: 'off', tab: 'vol'
 };
 
@@ -201,6 +203,45 @@ function validSeat() {
   if (!m || +m[1] < 1 || +m[1] > l.rows || !l.letters.includes(m[2])) S.seat = '12' + l.letters[0];
 }
 
+/* ---------- horaires : ton parcours le jour du vol ---------- */
+function tzOffset(t, tz) {
+  try {
+    const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(t));
+    const g = k => +p.find(x => x.type === k).value;
+    return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour') % 24, g('minute'), g('second')) - t;
+  } catch (e) { return -new Date(t).getTimezoneOffset() * 60000; }
+}
+function zonedToUtc(date, time, tz) {
+  const [y, mo, d] = date.split('-').map(Number), [h, mi] = time.split(':').map(Number);
+  const guess = Date.UTC(y, mo - 1, d, h, mi); let t = guess - tzOffset(guess, tz);
+  const o2 = tzOffset(t, tz); if (guess - o2 !== t) t = guess - o2;
+  return t;
+}
+const gateOf = () => S.gateIn || ('B' + (1 + Math.abs([...(S.flightNo || S.arr || 'MV')].reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % 20));
+const STEPS_LONG = [['arrivee', -180, 'Arrivée à l’aéroport'], ['enregistrement', -170, 'Enregistrement'], ['securite', -135, 'Contrôle de sécurité'], ['repas', -120, 'Pause repas'], ['porte', -90, 'Attente à la porte'], ['embarquement', -40, 'Embarquement'], ['cabine', -26, 'Installation à bord'], ['roulage', -15, 'Repoussage et roulage'], ['decollage', 0, 'Décollage'], ['vol', 3, 'En vol']];
+const STEPS_SHORT = [['arrivee', -120, 'Arrivée à l’aéroport'], ['enregistrement', -110, 'Enregistrement'], ['securite', -80, 'Contrôle de sécurité'], ['repas', -65, 'Pause repas'], ['porte', -45, 'Attente à la porte'], ['embarquement', -30, 'Embarquement'], ['cabine', -18, 'Installation à bord'], ['roulage', -12, 'Repoussage et roulage'], ['decollage', 0, 'Décollage'], ['vol', 3, 'En vol']];
+let schedMemo = { k: null, v: null };
+function schedule() {
+  const f = flight(); if (!f || !S.depDate || !S.depTime) return null;
+  const k = [S.dep, S.arr, S.depDate, S.depTime, S.delay].join('|');
+  if (schedMemo.k === k) return schedMemo.v;
+  let D; try { D = zonedToUtc(S.depDate, S.depTime, f.a.tz) + (S.delay || 0) * 60000; } catch (e) { return null; }
+  if (!isFinite(D)) return null;
+  const steps = (f.km > 3500 ? STEPS_LONG : STEPS_SHORT).map(([key, m, label]) => ({ key, t: D + m * 60000, label }));
+  schedMemo = { k, v: { D, steps, delay: S.delay || 0, long: f.km > 3500 } };
+  return schedMemo.v;
+}
+function phaseAt(now) {
+  const s = schedule(); if (!s) return null;
+  let i = -1; s.steps.forEach((st, k) => { if (now >= st.t) i = k; });
+  if (i < 0) return { key: 'avant', label: 'Avant le départ', tau: (now - s.steps[0].t) / 1000, dur: 0, next: s.steps[0], s };
+  const cur = s.steps[i], nx = s.steps[i + 1];
+  return { key: cur.key, label: cur.label, tau: (now - cur.t) / 1000, dur: ((nx ? nx.t : cur.t + 600000) - cur.t) / 1000, next: nx, s, i };
+}
+function personOpts(p) {
+  return { g: p.g, skin: SKIN[p.skin] || SKIN[0], hair: p.hair, hairC: HAIRC[p.hairC] || HAIRC[0], beard: p.g === 'h' ? p.beard : 'aucune', style: p.style || 'tshirt', top: TOPS[p.top] || TOPS[0], accC: TOPS[(p.top + 3) % TOPS.length], acc: p.acc, height: [0.94, 1, 1.06][p.taille == null ? 1 : p.taille], build: [0.88, 1, 1.22][p.corpu == null ? 1 : p.corpu], backpack: TOPS[p.sac == null ? 7 : p.sac], suitcase: TOPS[p.valise == null ? 1 : p.valise], eye: '#3b2a20' };
+}
+
 /* ---------- écran Mon vol ---------- */
 function setupAC(inp, list, key) {
   let act = -1, items = [];
@@ -266,7 +307,8 @@ function avatarSVG(p) {
     case 'crete': front = P(thin, hc, 'opacity=".35"') + P('M55 36C53 16 67 16 65 36Z', hc); break;
     case 'chauve': front = Ci(50, 40, 5, '#fff', '.1'); break;
   }
-  const body = man ? 'M8 120C8 92 30 80 60 80C90 80 112 92 112 120Z' : 'M18 120C18 94 36 83 60 83C84 83 102 94 102 120Z';
+  const body = man ? 'M8 120C8 92 30 80 60 80C90 80 112 92 112 120Z' : 'M18 120C18 94 36 83 60 83C84 83 102 94 102 120Z', bw = [0.9, 1, 1.12][p.corpu == null ? 1 : p.corpu];
+  if (p.style === 'robe') style = `<path d="M48 83Q60 99 72 83" fill="${shade(sk, -0.05)}"/>`;
   if (p.style === 'tshirt') style = `<path d="M50 83Q60 93 70 83" fill="none" stroke="rgba(0,0,0,.2)" stroke-width="3"/>`;
   if (p.style === 'sweat') style = P('M38 86C40 74 80 74 82 86C76 92 44 92 38 86Z', dk) + `<path d="M55 90v14M65 90v14" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`;
   if (p.style === 'chemise') style = P('M50 80L60 93L55 98L45 85Z', '#fff', 'opacity=".9"') + P('M70 80L60 93L65 98L75 85Z', '#fff', 'opacity=".9"') + Ci(60, 103, 1.8, dk) + Ci(60, 112, 1.8, dk);
@@ -286,7 +328,7 @@ function avatarSVG(p) {
   if (p.acc === 'masque') acc = P('M37 37C46 31 74 31 83 37L83 46C74 42 46 42 37 46Z', ac) + P('M45 40q6 3 11 0M64 40q6 3 11 0', 'none', 'stroke="#fff" stroke-width="1.6"');
   const brows = man ? `<path d="M45 48h11M64 48h11" stroke="${brow}" stroke-width="3.2" stroke-linecap="round"/>` : `<path d="M46 48q5-3 10 0M64 48q5-3 10 0" stroke="${brow}" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M47.5 54l-2.5-2M72.5 54l2.5-2" stroke="#1b1b1b" stroke-width="1.4" stroke-linecap="round"/>`;
   const cheeks = man ? '' : Ci(45, 63, 3.5, '#ff7b7b', '.25') + Ci(75, 63, 3.5, '#ff7b7b', '.25');
-  return back + P(body, tp) + style + `<rect x="52" y="68" width="16" height="16" rx="5" fill="${shade(sk, -0.12)}"/>` + collar
+  return back + `<g transform="translate(60 0) scale(${bw} 1) translate(-60 0)">` + P(body, tp) + style + '</g>' + `<rect x="52" y="68" width="16" height="16" rx="5" fill="${shade(sk, -0.12)}"/>` + collar
     + Ci(36, 57, 5, shade(sk, -0.05)) + Ci(84, 57, 5, shade(sk, -0.05)) + Ci(60, 54, 24, sk) + beard
     + Ci(51, 56, 2.7, '#1b1b1b') + Ci(69, 56, 2.7, '#1b1b1b') + brows + `<path d="M60 57q2.5 4-1 5.5" stroke="rgba(0,0,0,.25)" fill="none" stroke-width="1.6" stroke-linecap="round"/>`
     + `<path d="M52 67Q60 73 68 67" fill="none" stroke="#7a3b2e" stroke-width="2.4" stroke-linecap="round"/>` + moust + cheeks + front + acc;
@@ -294,8 +336,9 @@ function avatarSVG(p) {
 function renderPersoOpts() {
   const p = S.perso;
   const sw = (id, arr, k) => { $(id).innerHTML = arr.map((c, i) => `<button style="background:${c}" data-k="${k}" data-v="${i}" aria-pressed="${p[k] === i}" aria-label="${k} ${i + 1}"></button>`).join(''); };
-  const ch = (id, arr, k) => { $(id).innerHTML = arr.map(h => `<button data-k="${k}" data-v="${h[0]}" aria-pressed="${p[k] === h[0]}">${h[1]}</button>`).join(''); };
-  sw('#optSkin', SKIN, 'skin'); sw('#optHairC', HAIRC, 'hairC'); sw('#optTop', TOPS, 'top');
+  const ch = (id, arr, k) => { $(id).innerHTML = arr.map(h => `<button data-k="${k}" data-v="${h[0]}" aria-pressed="${String(p[k]) === h[0]}">${h[1]}</button>`).join(''); };
+  sw('#optSkin', SKIN, 'skin'); sw('#optHairC', HAIRC, 'hairC'); sw('#optTop', TOPS, 'top'); sw('#optValise', TOPS, 'valise'); sw('#optSac', TOPS, 'sac');
+  ch('#optTaille', TAILLES, 'taille'); ch('#optCorpu', CORPUS, 'corpu');
   ch('#optG', GENRES, 'g'); ch('#optHair', HAIRS, 'hair'); ch('#optBeard', BEARDS, 'beard'); ch('#optStyle', STYLES, 'style'); ch('#optAcc', ACCS, 'acc');
   $('#presets').innerHTML = PRESETS.map((q, i) => `<button data-preset="${i}" aria-label="Modèle ${i + 1}"><svg viewBox="0 0 120 120">${avatarSVG(q)}</svg></button>`).join('');
   $('#avatar').innerHTML = avatarSVG(p);
@@ -307,9 +350,11 @@ function renderPass() {
   $('#pArr').textContent = b ? b.code : '—'; $('#pArrCity').textContent = b ? b.ville : 'Arrivée';
   $('#pName').textContent = S.perso.name || 'Moi';
   $('#pSeat').textContent = S.seat;
-  $('#pDist').textContent = f ? fmtN(f.km) + ' km' : '—';
+  const sc = schedule();
+  $('#pDist').textContent = S.depTime ? S.depTime.replace(':', ' h ') : '—';
   $('#pDur').textContent = f ? fmtDur(estHours(f.km)) : '—';
-  $('#pDate').textContent = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(new Date());
+  $('#pDate').textContent = [S.depDate ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(S.depDate + 'T12:00:00Z')) : new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(new Date()), (S.flightNo || '').toUpperCase(), 'Porte ' + gateOf()].filter(Boolean).join(' · ');
+  renderTimeline(sc);
   $('#hdrRoute').textContent = a && b ? `${a.code} → ${b.code} · ${S.seat}` : '';
   $('#sDep').textContent = a ? a.code : '—'; $('#sArr').textContent = b ? b.code : '—';
   $('#tLocL').textContent = b ? 'Heure à ' + b.ville : "Heure à l'arrivée";
@@ -319,7 +364,7 @@ function onConfig() {
   renderPass(); updateStats(); fitRoute(); drawMap(); checkTiles();
   if (window.MV3D) window.MV3D.setConfig(cfg());
 }
-const cfg = () => ({ layout: L(), layoutKey: S.layout, seat: S.seat, perso: S.perso, colors: { SKIN, HAIRC, TOPS }, dep: AP[S.dep], arr: AP[S.arr] });
+const cfg = () => ({ layout: L(), layoutKey: S.layout, seat: S.seat, perso: S.perso, personOpts: personOpts(S.perso), colors: { SKIN, HAIRC, TOPS }, dep: AP[S.dep], arr: AP[S.arr], flightNo: (S.flightNo || '').toUpperCase(), gate: gateOf() });
 
 /* ---------- position : GPS réel ou démo ---------- */
 function feed(fx) {
@@ -376,9 +421,9 @@ function stopGPS(keep) {
 
 /* vol de démo : un vol réaliste simulé le long de la route */
 const demo = { on: false, t: 0, T: 0, speed: 60, timer: null, last: 0, track: [] };
-function demoAt(t) {
+function demoAt(t, TT) {
   const f = flight(); if (!f) return null;
-  const T = demo.T, Lk = f.km, a = Math.min(1500, T * 0.2), b = Math.min(1800, T * 0.25);
+  const T = TT || demo.T, Lk = f.km, a = Math.min(1500, T * 0.2), b = Math.min(1800, T * 0.25);
   const vmax = Lk / (T - a / 2 - b / 2);
   const dist = tt => tt <= a ? vmax * tt * tt / (2 * a) : tt <= T - b ? vmax * (a / 2 + tt - a) : Lk - vmax * (T - tt) ** 2 / (2 * b);
   const vel = tt => tt <= a ? vmax * tt / a : tt <= T - b ? vmax : vmax * (T - tt) / b;
@@ -408,6 +453,41 @@ function stopDemo() {
   if (!demo.on) return;
   demo.on = false; clearInterval(demo.timer); $('#demoCtl').hidden = true; S.src = 'off'; S.pos = null; setPill('', 'GPS arrêté');
   updateStats(); drawMap(); if (window.MV3D) window.MV3D.update(null, []);
+}
+
+/* position estimée d'après l'horaire, quand le GPS n'est pas allumé */
+function estTick() {
+  if (S.src === 'gps' || S.src === 'demo') return;
+  const s = schedule(), f = flight();
+  const el = s && f ? (Date.now() - s.D) / 1000 : -1, TT = f ? f.km / 0.236 + 1500 : 0;
+  if (s && f && el > 150 && el < TT) {
+    const p = demoAt(el, TT); if (!p) return; p.src = 'sched'; p.t = Date.now();
+    if (S.src !== 'sched') { S.src = 'sched'; S.hist = []; }
+    setPill('demo', 'Position estimée'); feed(p);
+  } else if (S.src === 'sched') { S.src = 'off'; S.pos = null; setPill('', 'GPS arrêté'); updateStats(); drawMap(); if (window.MV3D) window.MV3D.update(null, []); }
+}
+/* panneau des étapes (3D) et chronologie (Mon vol) */
+const fmtClock = (t, tz) => fmtTime(new Date(t), tz);
+function renderTimeline(s) {
+  const box = $('#timeline'); if (!box) return;
+  const f = flight();
+  if (!s) { box.innerHTML = '<li class="mute">Entre la date et l’heure de départ pour voir ton parcours, étape par étape.</li>'; return; }
+  const now = Date.now(), ph = phaseAt(now);
+  box.innerHTML = s.steps.map((st, i) => `<li class="${ph && ph.i === i ? 'cur' : st.t < now ? 'done' : ''}"><b class="num">${fmtClock(st.t, f.a.tz)}</b><span>${esc(st.label)}</span></li>`).join('');
+}
+function tripTick() {
+  const s = schedule(), box = $('#trip'), v3 = $('#v-3d');
+  const ph = s ? phaseAt(Date.now()) : null, show = !!s && ph && ph.key !== 'vol';
+  v3.classList.toggle('trip-on', !!show || (window.MV3D && window.MV3D.isAuto && $('#v-3d').classList.contains('airport')));
+  if (!s) { $('#tripStep').textContent = 'Ton parcours à l’aéroport'; $('#tripSub').textContent = 'Entre la date et l’heure de départ dans Mon vol pour le suivre en temps réel.'; $('#tripNext').textContent = ''; $('#tripCount').textContent = ''; return; }
+  const f = flight(), tz = f.a.tz, left = s.D - Date.now();
+  $('#tripStep').textContent = ph.key === 'avant' ? 'Ton parcours commence à ' + fmtClock(s.steps[0].t, tz) : ph.label;
+  $('#tripSub').textContent = (window.MV3D && window.MV3D.sub) || (ph.key === 'avant' ? 'Ton personnage arrivera à l’aéroport à ce moment-là.' : '');
+  $('#tripNext').textContent = ph.next ? 'Ensuite : ' + ph.next.label + ' à ' + fmtClock(ph.next.t, tz) : '';
+  $('#tripCount').textContent = left > 0 ? 'Départ dans ' + fmtDur(left / 3600e3) + ' (' + fmtClock(s.D, tz) + ')' : 'Parti à ' + fmtClock(s.D, tz);
+  if (S.tab === 'vol') renderTimeline(s);
+  box.dataset.delay = s.delay;
+  $('#delayInfo').textContent = s.delay ? 'Retard : ' + s.delay + ' min' : '';
 }
 
 /* ---------- chiffres du vol ---------- */
@@ -810,6 +890,13 @@ $('#randBtn').onclick = () => {
   Object.assign(S.perso, { g, skin: r(SKIN.length), hair: hairs[r(hairs.length)], hairC: r(HAIRC.length), beard: g === 'h' ? BEARDS[r(BEARDS.length)][0] : 'aucune', style: STYLES[r(STYLES.length)][0], top: r(TOPS.length), acc: ACCS[r(ACCS.length)][0] });
   renderPersoOpts(); onConfig();
 };
+[['#depDate', 'depDate'], ['#depTime', 'depTime'], ['#flightNo', 'flightNo'], ['#gateIn', 'gateIn']].forEach(([id, k]) => {
+  const el = $(id); el.value = S[k] || '';
+  el.addEventListener('change', () => { S[k] = el.value.trim(); if (k === 'flightNo' || k === 'gateIn') S[k] = S[k].toUpperCase(); if (k === 'depDate' || k === 'depTime') { S.delay = 0; LS.set('delay', 0); } LS.set(k, S[k]); onConfig(); tripTick(); });
+});
+const setDelay = d => { S.delay = Math.max(0, (S.delay || 0) + d); LS.set('delay', S.delay); onConfig(); tripTick(); };
+$('#delayPlus').onclick = () => setDelay(15); $('#delayMinus').onclick = () => setDelay(-15);
+setInterval(() => { tripTick(); estTick(); }, 1000);
 $('#goBtn').onclick = () => { if (!flight()) return toast('Choisis un départ et une arrivée différents.'); startGPS(); map.follow = true; map.z = 5.5; switchTab('map'); };
 $('#demoBtn').onclick = startDemo;
 $('#demoStop').onclick = stopDemo;
@@ -825,10 +912,11 @@ $('#sheetGrab').onclick = () => { $('#sheet').classList.toggle('mini'); drawMap(
   $('#trkClear').onclick = () => { S.track = []; LS.set('track', []); drawMap(); if (window.MV3D) window.MV3D.update(S.pos, []); };
 })();
 
-window.MV = { S, AP, LAYOUTS, WORLD, URLS, inFrame, hav, cfg, flight, trackPts, placeName, mx, my };
+window.MV = { S, AP, LAYOUTS, WORLD, URLS, inFrame, hav, cfg, flight, trackPts, placeName, mx, my, schedule, phaseAt };
 if (inFrame) $('#previewNote').hidden = false;
 validSeat(); renderSeatmap(); renderPersoOpts(); renderPass(); fitRoute(); updateStats(); checkInstall(); checkTiles(); setLayer(map.layer);
 $('#tilesBtn').onclick = downloadTiles;
+tripTick();
 $('#see3d').onclick = open3D;
 switchTab('vol');
 loadWorld();
