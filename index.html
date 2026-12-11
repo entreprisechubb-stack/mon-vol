@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mon Vol</title>
+<meta name="claude:search" content="Appli de suivi de vol qui marche sans internet dans l'avion grâce au GPS du téléphone, sur une carte satellite façon Google Maps enregistrée avant le départ. On choisit son trajet, sa place dans la cabine et un personnage, puis on suit l'avion sur une carte du monde, en 3D vu de dehors, depuis la cabine ou par le hublot. Un radar montre aussi les avions autour quand il y a internet.">
+<meta name="theme-color" content="#0a1622">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mon Vol">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#ff6a45"/><path fill="#fff" d="M16 5c1 0 1.6 1 1.6 2.4v5.8l8.4 5v2.3l-8.4-2.6v5.2l2.6 2v1.8L16 25.8l-4.2 1.1v-1.8l2.6-2v-5.2L6 20.5v-2.3l8.4-5V7.4C14.4 6 15 5 16 5z"/></svg>Mon Vol</div>
+    <div class="route num" id="hdrRoute"></div>
+    <span class="pill" id="gpsPill"><i></i><span>GPS arrêté</span></span>
+    <claude-share></claude-share>
+  </header>
+
+  <main>
+    <!-- 1. Préparer le vol -->
+    <section class="view" id="v-vol" aria-label="Mon vol">
+      <div class="setup">
+        <p class="note" id="previewNote" hidden>Tu es dans l'aperçu de Claude : le GPS et le radar y sont bloqués, mais le vol de démo et la 3D marchent. Pour t'en servir dans l'avion, installe l'appli sur ton téléphone (voir « Avant d'embarquer »).</p>
+
+        <article class="pass" aria-label="Carte d'embarquement">
+          <div class="pass-main">
+            <div class="pass-head"><span>Carte d'embarquement</span><span id="pDate"></span></div>
+            <div class="pass-route">
+              <div><b id="pDep">—</b><small id="pDepCity">Départ</small></div>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z" transform="rotate(90 12 12)"/></svg>
+              <div><b id="pArr">—</b><small id="pArrCity">Arrivée</small></div>
+            </div>
+            <div class="pass-grid">
+              <div><small>Passager</small><b id="pName">—</b></div>
+              <div><small>Siège</small><b id="pSeat">—</b></div>
+              <div><small>Distance</small><b id="pDist">—</b></div>
+              <div><small>Durée estimée</small><b id="pDur">—</b></div>
+            </div>
+          </div>
+          <div class="pass-stub"><svg id="avatarMini" viewBox="0 0 120 120" aria-hidden="true"></svg></div>
+        </article>
+
+        <h2>1. Ton trajet</h2>
+        <div class="row2">
+          <div class="field"><label for="depIn">Départ</label><div class="ac"><input id="depIn" autocomplete="off" placeholder="Ville ou code (ex. CDG)"><ul class="ac-list" id="depList" role="listbox"></ul></div></div>
+          <button class="swap" id="swapBtn" aria-label="Inverser départ et arrivée">⇄</button>
+          <div class="field"><label for="arrIn">Arrivée</label><div class="ac"><input id="arrIn" autocomplete="off" placeholder="Ville ou code (ex. JFK)"><ul class="ac-list" id="arrList" role="listbox"></ul></div></div>
+        </div>
+
+        <h2>2. Ta place dans l'avion</h2>
+        <div class="seg" id="layoutSeg">
+          <button data-l="court" aria-pressed="true">Moyen-courrier · 3-3</button>
+          <button data-l="long" aria-pressed="false">Long-courrier · 3-3-3</button>
+        </div>
+        <div class="seatmap" id="seatmap"></div>
+        <div class="legend"><span><i style="background:#2a4865;box-shadow:inset 0 -3px 0 rgba(140,200,255,.55)"></i>Hublot</span><span><i style="background:rgba(205,191,147,.4)"></i>Rangs au-dessus de l'aile</span><span><i style="background:var(--accent)"></i>Ta place</span></div>
+
+        <h2>3. Ton personnage</h2>
+        <div class="perso">
+          <svg id="avatar" viewBox="0 0 120 120" aria-label="Aperçu du personnage"></svg>
+          <div>
+            <div class="opt"><span>Prénom</span><input class="txt" id="nameIn" maxlength="16" placeholder="Ton prénom"></div>
+            <div class="opt"><span>Modèles prêts (touche pour l'essayer, puis change ce que tu veux)</span><div class="presets" id="presets"></div></div>
+            <div class="opt"><span>Genre</span><div class="chips" id="optG"></div></div>
+            <div class="opt"><span>Peau</span><div class="sw" id="optSkin"></div></div>
+            <div class="opt"><span>Coiffure</span><div class="chips" id="optHair"></div></div>
+            <div class="opt"><span>Couleur des cheveux</span><div class="sw" id="optHairC"></div></div>
+            <div class="opt"><span>Barbe</span><div class="chips" id="optBeard"></div></div>
+            <div class="opt"><span>Tenue</span><div class="chips" id="optStyle"></div></div>
+            <div class="opt"><span>Couleur de la tenue</span><div class="sw" id="optTop"></div></div>
+            <div class="opt"><span>Accessoire</span><div class="chips" id="optAcc"></div></div>
+            <button class="btn ghost small" id="randBtn">Au hasard</button>
+          </div>
+        </div>
+
+        <h2>4. Avant d'embarquer</h2>
+        <ul class="check">
+          <li id="ckOff"><span class="st">1</span><div><b>Prête pour le hors-ligne</b><small>…</small></div></li>
+          <li id="ckMap"><span class="st">2</span><div><b>Carte satellite de ton trajet</b><small>…</small></div><button class="btn ghost small" id="tilesBtn">Télécharger</button></li>
+          <li id="ckGps"><span class="st">3</span><div><b>GPS du téléphone</b><small>Teste-le avant de passer en mode avion.</small></div><button class="btn ghost small" id="gpsTest">Tester</button></li>
+          <li id="ckInst"><span class="st">4</span><div><b>Appli sur l'écran d'accueil</b><small id="instTxt">…</small></div><button class="btn ghost small" id="installBtn" hidden>Installer</button></li>
+        </ul>
+        <div class="actions">
+          <button class="btn" id="goBtn">Embarquer et suivre mon vol</button>
+          <button class="btn ghost" id="demoBtn">Essayer un vol de démo</button>
+        </div>
+        <details class="tips">
+          <summary>Pour que le GPS capte bien dans l'avion</summary>
+          <ol>
+            <li>Le GPS marche en mode avion : il reçoit les satellites sans internet. Tu peux laisser le mode avion activé.</li>
+            <li>Pose le téléphone contre le hublot ou tout près. Côté couloir, ça capte mal.</li>
+            <li>Sans internet, le premier calage peut prendre 2 à 5 minutes. Ensuite c'est rapide.</li>
+            <li>Garde l'appli ouverte, écran allumé : une page web ne suit pas le GPS quand l'écran est éteint. Ton trajet est gardé, la ligne reprend dès que tu rouvres.</li>
+            <li>La veille, avec le wifi : ouvre l'appli et touche « Télécharger » pour la carte satellite de ton trajet.</li>
+            <li>En vol, touche l'avion sur la carte pour passer en 3D.</li>
+          </ol>
+        </details>
+      </div>
+    </section>
+
+    <!-- 2. Carte + radar -->
+    <section class="view" id="v-map" aria-label="Carte">
+      <div class="mapbox" id="mapbox"><canvas id="map"></canvas></div>
+      <div class="map-top"><div class="seg2" id="layerSeg"><button data-k="sat" aria-pressed="true">Satellite</button><button data-k="plan" aria-pressed="false">Plan</button></div><div class="credit" id="mapCredit"></div></div>
+      <div class="map-ctl">
+        <button class="icon-btn" id="zIn" aria-label="Zoomer">+</button>
+        <button class="icon-btn" id="zOut" aria-label="Dézoomer">−</button>
+        <button class="icon-btn" id="zMe" aria-label="Recentrer sur l'avion">◎</button>
+      </div>
+      <div class="sheet" id="sheet">
+        <button class="grab" id="sheetGrab" aria-label="Réduire ou agrandir le panneau"></button>
+        <div class="prog">
+          <b class="num" id="sDep">—</b>
+          <div class="bar"><div class="fill" id="sFill"></div><svg id="sPlane" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z" transform="rotate(90 12 12)"/></svg></div>
+          <b class="num" id="sArr">—</b>
+        </div>
+        <div class="prog-sub"><span id="sDone">—</span><span id="sLeft">—</span></div>
+        <div class="stats">
+          <div class="tile"><small>Altitude</small><b id="tAlt">—</b><span id="tAlt2">&nbsp;</span></div>
+          <div class="tile"><small>Vitesse sol</small><b id="tSpd">—</b><span id="tSpd2">&nbsp;</span></div>
+          <div class="tile"><small>Cap</small><b id="tHdg">—</b><span id="tHdg2">&nbsp;</span></div>
+          <div class="tile"><small>Temps restant</small><b id="tRem">—</b><span id="tRem2">&nbsp;</span></div>
+          <div class="tile"><small>Arrivée prévue</small><b id="tEta">—</b><span id="tEta2">&nbsp;</span></div>
+          <div class="tile"><small id="tLocL">Heure à l'arrivée</small><b id="tLoc">—</b><span id="tLoc2">&nbsp;</span></div>
+        </div>
+        <div class="over" id="sOver">Au-dessus de : —</div>
+        <button class="btn ghost small see3d" id="see3d">Voir l'avion en 3D</button>
+        <div class="demo-ctl" id="demoCtl" hidden>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Vol de démo</b><button class="btn ghost small" id="demoStop">Arrêter</button></div>
+          <div class="chips" id="demoSpeed"></div>
+          <input type="range" id="demoSlider" min="0" max="1000" value="0" aria-label="Avancer dans le vol de démo">
+        </div>
+      </div>
+      <div class="radar-panel" id="radarPanel">
+        <div class="rp-head"><b>Avions en direct</b><span class="mute small" id="rpStatus"></span></div>
+        <form class="cs" id="csForm"><input id="csIn" placeholder="Indicatif, ex. AFR006" autocomplete="off" aria-label="Indicatif du vol"><button class="btn small">Trouver</button></form>
+        <div class="rp-actions"><button class="btn small ghost" id="rpHere">Chercher ici</button><button class="btn small ghost" id="rpMe">Autour de moi</button></div>
+        <ul class="rp-list" id="rpList"></ul>
+        <p class="mute small">Données en direct de réseaux de récepteurs bénévoles (adsb.lol, airplanes.live, OpenSky). Il faut internet : dans l'avion, utilise plutôt Carte et 3D.</p>
+      </div>
+    </section>
+
+    <!-- 3. 3D -->
+    <section class="view" id="v-3d" aria-label="Vue 3D">
+      <div id="three"></div>
+      <div class="load3d" id="load3d">Chargement de la 3D…</div>
+      <div id="labels"></div>
+      <div class="modes" id="modes3d">
+        <button data-m="ext" aria-pressed="true">Dehors</button>
+        <button data-m="cabin" aria-pressed="false">Cabine</button>
+        <button data-m="window" aria-pressed="false">Hublot</button>
+        <button data-m="globe" aria-pressed="false">Globe</button>
+      </div>
+      <div class="hint3d" id="hint3d">Glisse pour tourner · pince pour zoomer</div>
+      <div class="err err3d" id="err3d"></div>
+      <div class="strip">
+        <div><small>Altitude</small><b id="dAlt">—</b></div>
+        <div><small>Vitesse</small><b id="dSpd">—</b></div>
+        <div><small>Restant</small><b id="dRem">—</b></div>
+        <div><small>Arrivée</small><b id="dEta">—</b></div>
+        <div class="ov" id="dOver">—</div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" data-t="vol" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M15 6v12" stroke-dasharray="2 2"/><path d="M6 10h6M6 14h4"/></svg>Mon vol</button>
+    <button role="tab" data-t="map" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Carte</button>
+    <button role="tab" data-t="3d" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>3D</button>
+    <button role="tab" data-t="radar" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/></svg>Radar</button>
+  </nav>
+</div>
+<script src="d3-geo.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+<script src="scene3d.js"></script>
+</body>
+</html>

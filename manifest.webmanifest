@@ -1,0 +1,17 @@
+{
+  "name": "Mon Vol — suivi de vol sans internet",
+  "short_name": "Mon Vol",
+  "description": "Suis ton avion en temps réel grâce au GPS, même en mode avion. Carte, 3D, ta place et ton personnage.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a1622",
+  "theme_color": "#0a1622",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

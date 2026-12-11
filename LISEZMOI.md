@@ -1,0 +1,44 @@
+# Mon Vol — suivre son avion sans internet
+
+Mon Vol est une appli web qui s'installe sur l'écran d'accueil du téléphone, comme une vraie appli.
+Elle suit ton avion **en temps réel grâce au GPS du téléphone**. Le GPS reçoit les satellites même en mode avion : pas besoin d'internet à bord.
+
+- **Mon vol** : départ, arrivée, ta place (moyen ou long-courrier), ton personnage homme ou femme (coiffure, barbe, tenue, accessoires).
+- **Carte** : une carte satellite façon Google Maps (images NASA), ou le plan OpenStreetMap avec internet. Touche l'avion pour passer en 3D. Elle montre l'altitude, la vitesse, le temps restant, l'heure d'arrivée et le pays ou l'océan survolé.
+- **3D** : l'avion au-dessus de la Terre (jour et nuit réels), la cabine avec ton personnage assis à ta place, la vue par le hublot, le globe.
+- **Radar** : les avions autour de toi en direct (il faut internet : au sol ou avec le wifi de bord).
+- **Vol de démo** : pour tout essayer chez toi.
+
+## Mettre l'appli en ligne (une seule fois, gratuit)
+
+Il faut une adresse en https pour que le téléphone accepte le GPS et le mode hors-ligne.
+
+**Avec GitHub Pages**
+1. Crée un compte gratuit sur github.com.
+2. « New repository », nom `mon-vol`, public, puis « uploading an existing file ».
+3. Envoie **tous les fichiers** de ce dossier (pas le dossier lui-même), puis « Commit changes ».
+4. Settings → Pages → Branch : `main`, dossier `/ (root)` → Save.
+5. Une à deux minutes après, l'appli est à l'adresse `https://TON-PSEUDO.github.io/mon-vol/`.
+
+**Autre solution** : Netlify Drop (app.netlify.com/drop), en glissant le dossier, avec un compte gratuit pour le garder.
+
+## L'installer sur le téléphone
+- **iPhone (Safari)** : ouvre l'adresse → bouton Partager → « Sur l'écran d'accueil ».
+- **Android (Chrome)** : ouvre l'adresse → menu ⋮ → « Installer l'application ».
+
+## Avant chaque vol (avec le wifi)
+1. Ouvre l'appli une fois : elle enregistre la carte du monde et la 3D (étape 1 « Prête pour le hors-ligne » en vert).
+2. Choisis ton trajet, ta place et ton personnage.
+3. Étape 2 : touche « Télécharger » pour garder la carte satellite de ton trajet (environ 10 à 20 Mo).
+4. Appuie sur « Tester » pour le GPS et accepte la localisation.
+
+## Dans l'avion
+- Appuie sur « Embarquer et suivre mon vol ».
+- Mets le téléphone près du hublot. Sans internet, le premier calage GPS peut prendre 2 à 5 minutes.
+- Garde l'écran allumé, l'appli ouverte : une appli web ne reçoit pas le GPS écran éteint. Ton trajet est gardé et reprend dès que tu rouvres.
+
+## Limites à connaître
+- L'altitude dépend du téléphone (certains ne la donnent pas).
+- Le plan (style Google Maps avec les rues) a besoin d'internet ; la carte satellite, elle, marche hors-ligne une fois téléchargée. Ses images vont jusqu'au niveau d'une région, pas des rues.
+- Le radar en direct a besoin d'internet et dépend de services gratuits (adsb.lol, airplanes.live, OpenSky).
+- La 3D est un dessin (avion et nuages agrandis pour être visibles), la position, elle, est réelle.
