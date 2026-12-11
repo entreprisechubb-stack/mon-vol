@@ -44,6 +44,7 @@ MVA.build = function (three, ctx) {
   T = three; MVP = window.MVP; MVP.init(T);
   const g = ctx.geo, r = g.r, groundY = -(1.6 * r + g.yF);
   const scene = new T.Scene();
+  MVA.scene = scene;
   A = { scene, ctx, g, groundY, walkers: [], queues: {}, objs: {}, t: 0, seed: 7, me: null, lastBoard: 0 };
   const R = rng(11);
   const E = new MVP.Piece(), GL = new MVP.Piece(), LUM = new MVP.Piece();
