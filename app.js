@@ -122,7 +122,7 @@ function fixWinding(feats) {
     const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
     polys.forEach(p => { if (d3.geoArea({ type: 'Polygon', coordinates: p }) > 2 * Math.PI) p.forEach(r => r.reverse()); });
     f.bounds = d3.geoBounds(f);
-    const cc = D.iso[f.id];
+    const cc = D.iso[f.id]; f.cc = cc || '';
     f.nom = cc ? countryFr(cc) : (f.properties.name || '');
   });
   return feats;
@@ -143,7 +143,7 @@ async function loadWorld() {
   if (!WORLD.feats.length) WORLD.failed = true;
   WORLD.fc = { type: 'FeatureCollection', features: WORLD.feats };
   WORLD.listeners.forEach(fn => fn());
-  drawMap(); refreshPlace(); checkOffline();
+  drawMap(); refreshPlace(); checkOffline(); buildRoute();
 }
 function countryAt(lat, lon) {
   for (const f of WORLD.feats) {
@@ -186,13 +186,222 @@ function nearest(la, lo) {
   for (const a of D.airports) { const d = hav(la, lo, a.lat, a.lon); if (d < bd) { bd = d; best = a; } }
   return { a: best, d: bd };
 }
-function placeName(la, lo) {
-  const f = countryAt(la, lo), n = nearest(la, lo);
-  const near = n.d < 140 ? ' · près de ' + n.a.ville : '';
-  if (f) return (f.nom || 'la terre ferme') + near;
-  if (WORLD.failed && n.d < 140) return 'près de ' + n.a.ville;
-  return oceanName(la, lo) + near;
+function placeName(la, lo, w) {
+  if (!CITIES.list) {   // liste des villes pas encore téléchargée : grandes villes seulement
+    const f = countryAt(la, lo), n = nearest(la, lo);
+    const near = n.d < 140 ? ' · près de ' + n.a.ville : '';
+    if (f) return (f.nom || 'la terre ferme') + near;
+    if (WORLD.failed && n.d < 140) return 'près de ' + n.a.ville;
+    return oceanName(la, lo) + near;
+  }
+  w = w || whereAt(la, lo);
+  const land = w.f ? (w.f.nom || 'la terre ferme') : WORLD.failed ? '' : w.sea;
+  if (w.over) return w.over.c[0] + (land ? ' · ' + land : '');
+  if (w.near) return (land ? land + ' · ' : '') + 'à ' + fmtN(Math.max(1, w.near.d)) + ' km ' + DIR_FR[cardinal(bearing(w.near.c[1], w.near.c[2], la, lo))] + ' ' + deFr(w.near.c[0]);
+  return land || '—';
 }
+/* ---------- villes, pays et mers survolés (gardés hors ligne) ---------- */
+const CITY_URL = 'https://cdn.jsdelivr.net/npm/city-timezones/data/cityMap.json';
+// noms français (la liste d'origine est en anglais, sans accents)
+const FR_NAMES = {
+  'Orleans|FR': 'Orléans', 'Besancon|FR': 'Besançon', 'Saint-Etienne|FR': 'Saint-Étienne', 'Beziers|FR': 'Béziers', 'Nimes|FR': 'Nîmes', 'Poitier|FR': 'Poitiers',
+  'St.-Brieuc|FR': 'Saint-Brieuc', 'Brive|FR': 'Brive-la-Gaillarde', 'Liege|BE': 'Liège', 'Gent|BE': 'Gand', 'Brugge|BE': 'Bruges', 'Antwerpen|BE': 'Anvers',
+  'Brussels|BE': 'Bruxelles', 'Neuchatel|CH': 'Neuchâtel', 'Delemont|CH': 'Delémont', 'Saint Gallen|CH': 'Saint-Gall', 'Luzern|CH': 'Lucerne', 'Basel|CH': 'Bâle',
+  'Bern|CH': 'Berne', 'Zürich|CH': 'Zurich', 'Geneva|CH': 'Genève', 'Biel|CH': 'Bienne', 'Schaffhausen|CH': 'Schaffhouse', 'Solothurn|CH': 'Soleure', 'Glarus|CH': 'Glaris', 'Chur|CH': 'Coire',
+  'Lisbon|PT': 'Lisbonne', 'Seville|ES': 'Séville', 'Zaragoza|ES': 'Saragosse', 'Barcelona|ES': 'Barcelone', 'Valencia|ES': 'Valence (Espagne)', 'Cordoba|ES': 'Cordoue', 'Cadiz|ES': 'Cadix',
+  'Malaga|ES': 'Malaga', 'Cartagena|ES': 'Carthagène', 'Pamplona|ES': 'Pampelune', 'San Sebastian|ES': 'Saint-Sébastien', 'Vitoria|ES': 'Vitoria-Gasteiz', 'La Coruna|ES': 'La Corogne', 'Salamanca|ES': 'Salamanque', 'Segovia|ES': 'Ségovie', 'Valladolid|ES': 'Valladolid', 'Leon|ES': 'León', 'Cuenca|ES': 'Cuenca', 'Tarragona|ES': 'Tarragone', 'Lleida|ES': 'Lérida',
+  'London|GB': 'Londres', 'Edinburgh|GB': 'Édimbourg', 'Dover|GB': 'Douvres', 'Cornwall|GB': 'Cornouailles',
+  'Munich|DE': 'Munich', 'Cologne|DE': 'Cologne', 'Frankfurt|DE': 'Francfort', 'Hamburg|DE': 'Hambourg', 'Nürnberg|DE': 'Nuremberg', 'Dresden|DE': 'Dresde', 'Mainz|DE': 'Mayence', 'Koblenz|DE': 'Coblence',
+  'Aachen|DE': 'Aix-la-Chapelle', 'Trier|DE': 'Trèves', 'Saarbrucken|DE': 'Sarrebruck', 'Freiburg|DE': 'Fribourg-en-Brisgau', 'Lubeck|DE': 'Lübeck', 'Wurzburg|DE': 'Wurtzbourg', 'Augsburg|DE': 'Augsbourg',
+  'Hannover|DE': 'Hanovre', 'Brunswick|DE': 'Brunswick', 'Braunschweig|DE': 'Brunswick', 'Regensburg|DE': 'Ratisbonne', 'Furth|DE': 'Fürth',
+  'Vienna|AT': 'Vienne (Autriche)', 'Salzburg|AT': 'Salzbourg', 'Warsaw|PL': 'Varsovie', 'Krakow|PL': 'Cracovie', 'Gdansk|PL': 'Gdańsk', 'Wroclaw|PL': 'Wrocław', 'Poznan|PL': 'Poznań', 'Lodz|PL': 'Łódź',
+  'Prague|CZ': 'Prague', 'Pizen|CZ': 'Pilsen', 'Athens|GR': 'Athènes', 'Thessaloniki|GR': 'Thessalonique', 'Piraiévs|GR': 'Le Pirée', 'Patra|GR': 'Patras',
+  'København|DK': 'Copenhague', 'Århus|DK': 'Aarhus', 'Gothenburg|SE': 'Göteborg', 'Moscow|RU': 'Moscou', 'St. Petersburg|RU': 'Saint-Pétersbourg', 'Kiev|UA': 'Kiev', 'Odessa|UA': 'Odessa',
+  'Bucharest|RO': 'Bucarest', 'Budapest|HU': 'Budapest', 'Sofia|BG': 'Sofia', 'Belgrade|RS': 'Belgrade', 'Venice|IT': 'Venise', 'Milan|IT': 'Milan', 'Naples|IT': 'Naples', 'Florence|IT': 'Florence',
+  'Turin|IT': 'Turin', 'Genoa|IT': 'Gênes', 'Rome|IT': 'Rome', 'Padua|IT': 'Padoue', 'Syracuse|IT': 'Syracuse', 'Leghorn|IT': 'Livourne', 'Livorno|IT': 'Livourne', 'Mantova|IT': 'Mantoue', 'Siena|IT': 'Sienne', 'Pisa|IT': 'Pise',
+  'The Hague|NL': 'La Haye', 'Dublin|IE': 'Dublin', 'Reykjavík|IS': 'Reykjavik',
+  'Algiers|DZ': 'Alger', 'Tlimcen|DZ': 'Tlemcen', 'Tiarat|DZ': 'Tiaret', 'Tangier|MA': 'Tanger', 'Marrakesh|MA': 'Marrakech', 'Fez|MA': 'Fès', 'Meknes|MA': 'Meknès', 'Tunis|TN': 'Tunis', 'Sfax|TN': 'Sfax',
+  'Cairo|EG': 'Le Caire', 'Alexandria|EG': 'Alexandrie', 'El Giza|EG': 'Gizeh', 'Luxor|EG': 'Louxor', 'Aswan|EG': 'Assouan', 'Jerusalem|IL': 'Jérusalem', 'Damascus|SY': 'Damas', 'Beirut|LB': 'Beyrouth',
+  'Baghdad|IQ': 'Bagdad', 'Tehran|IR': 'Téhéran', 'Mecca|SA': 'La Mecque', 'Medina|SA': 'Médine', 'Riyadh|SA': 'Riyad', 'Jeddah|SA': 'Djeddah', 'Kuwait|KW': 'Koweït',
+  'Beijing|CN': 'Pékin', 'Shanghai|CN': 'Shanghai', 'Canton|CN': 'Canton', 'Guangzhou|CN': 'Canton', 'Singapore|SG': 'Singapour', 'Seoul|KR': 'Séoul', 'Pyongyang|KP': 'Pyongyang', 'Delhi|IN': 'Delhi', 'Kolkata|IN': 'Calcutta',
+  'Mexico City|MX': 'Mexico', 'New Orleans|US': 'La Nouvelle-Orléans', 'Philadelphia|US': 'Philadelphie', 'Montreal|CA': 'Montréal', 'Quebec|CA': 'Québec', 'Havana|CU': 'La Havane', 'Sao Paulo|BR': 'São Paulo',
+  'Bogota|CO': 'Bogota', 'Cape Town|ZA': 'Le Cap', 'Addis Ababa|ET': 'Addis-Abeba', 'Rangoon|MM': 'Rangoun', 'Hanoi|VN': 'Hanoï', 'Ho Chi Minh City|VN': 'Hô Chi Minh-Ville'
+};
+// « de Orléans » → « d’Orléans », « de Le Caire » → « du Caire »
+const deFr = n => /^Les /.test(n) ? 'des ' + n.slice(4) : /^Le /.test(n) ? 'du ' + n.slice(3) : /^[AEIOUYÉÈÊÎÔÂ]/i.test(n) ? 'd’' + n : 'de ' + n;
+const DIR_FR = { N: 'au nord', NE: 'au nord-est', E: 'à l’est', SE: 'au sud-est', S: 'au sud', SO: 'au sud-ouest', O: 'à l’ouest', NO: 'au nord-ouest' };
+const flag = cc => cc && /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map(ch => 0x1F1A5 + ch.charCodeAt(0))) : '';
+const CITIES = { list: null, grid: null, loading: false, tried: 0 };
+function setCities(list) {
+  const g = new Map();
+  list.forEach((c, i) => { const k = (Math.floor(c[1]) + 90) * 400 + (Math.floor(c[2]) + 180); if (!g.has(k)) g.set(k, []); g.get(k).push(i); });
+  CITIES.list = list; CITIES.grid = g; ROUTE.key = '';
+}
+async function loadCities(force) {
+  if ((CITIES.list && !force) || CITIES.loading || !navigator.onLine || inFrame) return;
+  if (!force && Date.now() - CITIES.tried < 60000) return;
+  CITIES.loading = true; CITIES.tried = Date.now();
+  try {
+    const r = await fetch(CITY_URL); if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    const list = j.filter(c => c && c.city && isFinite(+c.lat) && isFinite(+c.lng))
+      .map(c => [FR_NAMES[c.city + '|' + c.iso2] || c.city, +(+c.lat).toFixed(3), +(+c.lng).toFixed(3), Math.round((+c.pop || 0) / 1000), c.iso2 || '']);
+    if (list.length > 1000) { setCities(list); LS.set('cities', list); placeT = 0; refreshPlace(); buildRoute(); checkTiles(); }
+  } catch (e) { /* on réessaiera avec internet */ } finally { CITIES.loading = false; }
+}
+function citiesAround(la, lo, km) {
+  const out = []; if (!CITIES.grid) return out;
+  const dl = Math.ceil(km / 111), dlo = Math.min(180, Math.ceil(km / (111 * Math.max(0.12, Math.cos(la * rad))))), a0 = Math.floor(la), o0 = Math.floor(lo);
+  for (let a = a0 - dl; a <= a0 + dl; a++) for (let o = o0 - dlo; o <= o0 + dlo; o++) {
+    const oo = ((o + 180) % 360 + 360) % 360 - 180, ids = CITIES.grid.get((a + 90) * 400 + (oo + 180)); if (!ids) continue;
+    for (const i of ids) { const c = CITIES.list[i], d = hav(la, lo, c[1], c[2]); if (d <= km) out.push({ c, d }); }
+  }
+  return out;
+}
+const urbanR = popK => Math.min(28, 3 + 3.2 * Math.sqrt(Math.max(0, popK) / 100));   // rayon de la ville (km)
+function whereAt(la, lo) {
+  const f = countryAt(la, lo); let over = null, near = null, ro = 1e9, ns = 1e9;
+  citiesAround(la, lo, 75).forEach(o => {
+    const r = o.d / urbanR(o.c[3]); if (r <= 1 && r < ro) { ro = r; over = o; }
+    const s = o.d - 9 * Math.log10(o.c[3] + 1); if (s < ns) { ns = s; near = o; }
+  });
+  return { f, over, near, sea: f ? null : oceanName(la, lo) };
+}
+// distance le long de la route et écart (km, + = à droite de l'avion)
+function alongCross(f, la, lo) {
+  const R = 6371, d13 = hav(f.a.lat, f.a.lon, la, lo) / R, b = (bearing(f.a.lat, f.a.lon, la, lo) - bearing(f.a.lat, f.a.lon, f.b.lat, f.b.lon)) * rad;
+  const xt = Math.asin(Math.sin(d13) * Math.sin(b)) * R;
+  const at = Math.acos(Math.max(-1, Math.min(1, Math.cos(d13) / Math.cos(xt / R)))) * R * (Math.cos(b) < 0 ? -1 : 1);
+  return { at, xt };
+}
+// vitesse type d'un vol (même modèle que la position estimée)
+function flightProfile(L) {
+  const T = L / 0.236 + 1500, a = Math.min(1500, T * 0.2), b = Math.min(1800, T * 0.25), vmax = L / (T - a / 2 - b / 2);
+  const dist = tt => tt <= 0 ? 0 : tt >= T ? L : tt <= a ? vmax * tt * tt / (2 * a) : tt <= T - b ? vmax * (a / 2 + tt - a) : L - vmax * (T - tt) ** 2 / (2 * b);
+  const tAt = d => { let lo = 0, hi = T; for (let k = 0; k < 36; k++) { const m = (lo + hi) / 2; if (dist(m) < d) lo = m; else hi = m; } return (lo + hi) / 2; };
+  return { T, dist, tAt };
+}
+
+/* le fil du trajet : villes, frontières, mers, avec l'heure de passage */
+const ROUTE = { key: '', items: [], L: 0, busy: false, all: false, shown: 0 };
+const routeKey = () => { const f = flight(); return f ? [S.dep, S.arr, CITIES.list ? CITIES.list.length : 0, WORLD.feats.length, WORLD.failed ? 1 : 0].join('|') : ''; };
+function buildRoute() {
+  const f = flight(), key = routeKey();
+  if (!f) { ROUTE.key = ''; ROUTE.items = []; renderRoute(true); return; }
+  if (key === ROUTE.key || ROUTE.busy) return;
+  ROUTE.busy = true;
+  const L = f.km, ip = d3.geoInterpolate([f.a.lon, f.a.lat], [f.b.lon, f.b.lat]), n = Math.ceil(L / Math.max(4, L / 900)), zones = [];
+  let i = 0;
+  const work = () => {
+    const t0 = performance.now();
+    while (i <= n && performance.now() - t0 < 10) {
+      const p = ip(i / n), ft = WORLD.feats.length ? countryAt(p[1], p[0]) : null;
+      zones.push(ft ? { k: 'c' + ft.nom, nom: ft.nom, cc: ft.cc } : { k: 's' + oceanName(p[1], p[0]), nom: oceanName(p[1], p[0]), sea: true });
+      i++;
+    }
+    if (i <= n) { setTimeout(work, 0); return; }
+    finish();
+  };
+  const finish = () => {
+    const items = [{ type: 'dep', d: 0, nom: 'Décollage ' + deFr(f.a.ville) }];
+    // pays et mers traversés (on ignore les bouts de moins de 10 km : îlots, côtes)
+    if (WORLD.feats.length) {
+      let segs = [];
+      zones.forEach((z, j) => { const d = j * L / n, s = segs[segs.length - 1]; if (s && s.k === z.k) s.d1 = d; else segs.push(Object.assign({}, z, { d0: d, d1: d })); });
+      segs = segs.filter((s, j) => j === 0 || j === segs.length - 1 || s.d1 - s.d0 >= 10);
+      const merged = []; segs.forEach(s => { const m = merged[merged.length - 1]; if (m && m.k === s.k) m.d1 = s.d1; else merged.push(s); });
+      merged.slice(1).forEach(s => items.push(s.sea ? { type: 'sea', d: s.d0, nom: s.nom } : { type: 'border', d: s.d0, nom: s.nom, cc: s.cc }));
+    }
+    // les villes près de la route, les plus grandes d'abord, bien espacées
+    if (CITIES.list) {
+      const cands = [];
+      for (const c of CITIES.list) {
+        if (hav(f.a.lat, f.a.lon, c[1], c[2]) > L + 80) continue;
+        const { at, xt } = alongCross(f, c[1], c[2]), lim = Math.min(80, 15 + 8 * Math.log10(c[3] + 1) + c[3] / 100);   // d'en haut, on voit loin
+        if (at < 30 || at > L - 30 || Math.abs(xt) > lim) continue;
+        if (hav(c[1], c[2], f.a.lat, f.a.lon) < 45 || hav(c[1], c[2], f.b.lat, f.b.lon) < 45) continue;
+        cands.push({ type: 'city', d: at, xt, nom: c[0], cc: c[4], pop: c[3], la: c[1], lo: c[2], score: (c[3] + 5) / (1 + Math.abs(xt) / 8) });
+      }
+      cands.sort((x, y) => y.score - x.score);
+      const gap = Math.max(22, L / 70), kept = [];
+      for (const c of cands) { if (kept.length >= 45) break; if (kept.every(k => Math.abs(k.d - c.d) >= gap)) kept.push(c); }
+      items.push(...kept);
+    }
+    items.push({ type: 'arr', d: L, nom: 'Arrivée à ' + f.b.ville });
+    items.sort((x, y) => x.d - y.d);
+    Object.assign(ROUTE, { key, items, L, busy: false });
+    if (routeKey() !== key) { ROUTE.key = ''; buildRoute(); return; }
+    renderRoute(true); drawMap();
+  };
+  work();
+}
+// heure de passage de chaque point : horaire avant le vol, vraie vitesse GPS en vol
+function routeClock() {
+  const f = flight(); if (!f) return null;
+  const P = flightProfile(f.km), s = schedule(), p = S.pos, v = p && p.spd ? p.spd / 1000 : 0;
+  if (p && (S.src === 'gps' || S.src === 'demo' || S.src === 'sched')) {
+    const a = Math.max(0, Math.min(f.km, alongCross(f, p.lat, p.lon).at));
+    if (v > 0.15 && S.src !== 'sched') return { now: a, t: d => Date.now() + (d - a) / v * 1000, live: S.src };
+    if (s && S.src === 'sched') return { now: a, t: d => s.D + P.tAt(d) * 1000 };
+    const tm = P.tAt(a); return { now: a, t: d => Date.now() + (P.tAt(d) - tm) * 1000 };
+  }
+  if (s) return { now: Date.now() > s.D ? P.dist((Date.now() - s.D) / 1000) : -1, t: d => s.D + P.tAt(d) * 1000 };
+  return { now: -1, t: null };
+}
+function seatSide() {
+  if (!S.seat) return 0; const l = L(), ch = S.seat.slice(-1);
+  return ch === l.letters[0] ? -1 : ch === l.letters[l.letters.length - 1] ? 1 : 0;
+}
+let routeT = 0;
+function renderRoute(force) {
+  const box = $('#routeBox'); if (!box) return;
+  const now = Date.now(); if (!force && now - routeT < 4000) return; routeT = now;
+  const f = flight();
+  if (!f) { box.hidden = true; $('#dNext').textContent = ''; return; }
+  box.hidden = false;
+  if (!ROUTE.items.length || ROUTE.key !== routeKey()) { buildRoute(); if (!ROUTE.items.length) { $('#routeList').innerHTML = '<li class="msg">Calcul du trajet…</li>'; return; } }
+  const clk = routeClock(), side = seatSide(), items = ROUTE.items;
+  let nextI = items.findIndex(it => clk && it.d > clk.now + 0.5); if (nextI < 0) nextI = items.length;
+  const row = (it, i) => {
+    const t = clk && clk.t ? clk.t(it.d) : null, done = i < nextI && clk && clk.now >= 0;
+    const ic = it.type === 'dep' ? '🛫' : it.type === 'arr' ? '🛬' : it.type === 'sea' ? '🌊' : it.type === 'border' ? (flag(it.cc) || '🏳️') : '🏙️';
+    let nm = '', sub = '';
+    if (it.type === 'city') {
+      const ax = Math.abs(it.xt), sd = it.xt > 0 ? 1 : -1;
+      nm = it.nom;
+      sub = (ax <= urbanR(it.pop) ? 'juste en dessous' : 'à ' + (sd > 0 ? 'droite' : 'gauche') + ' · ' + fmtN(ax) + ' km') + (side && ax > 3 && sd === side ? ' · 👀 de ton hublot' : '');
+    } else if (it.type === 'border') { nm = 'Frontière → ' + it.nom; }
+    else if (it.type === 'sea') { nm = 'Au-dessus de ' + it.nom; }
+    else nm = it.nom;
+    const cls = done ? 'done' : i === nextI ? 'next' : '';
+    const when = t ? fmtTime(new Date(t)) : '—';
+    const inTxt = i === nextI && t && t > now ? 'dans ' + fmtDur((t - now) / 3600e3) : '', subT = [sub, inTxt].filter(Boolean).join(' · ');
+    return `<li class="${cls}"><time>${when}</time><span class="ic">${ic}</span><span class="nm">${esc(nm)}${subT ? '<small>' + esc(subT) + '</small>' : ''}</span></li>`;
+  };
+  const list = ROUTE.all ? items.map((it, i) => [it, i]) : items.map((it, i) => [it, i]).filter(([, i]) => i >= Math.max(0, nextI - 1) && i < Math.max(0, nextI - 1) + 5);
+  $('#routeList').innerHTML = list.map(([it, i]) => row(it, i)).join('') + (CITIES.list ? '' : '<li class="msg">Ouvre l’appli une fois avec internet pour enregistrer la liste des villes.</li>');
+  $('#routeAll').textContent = ROUTE.all ? 'Réduire' : 'Tout voir (' + items.length + ')';
+  $('#routeSrc').textContent = !clk || !clk.t ? 'Mets la date et l’heure du vol pour voir les heures de passage.' : clk.live === 'gps' ? 'Heures calculées avec ta vitesse GPS.' : clk.live ? 'Heures calculées avec la vitesse de l’avion de démo.' : 'Heures prévues d’après l’horaire (la route réelle peut varier un peu).';
+  // prochain point dans la vue 3D
+  const nx = items[nextI];
+  $('#dNext').textContent = nx && clk && clk.t && clk.now >= 0 ? 'Prochain : ' + (nx.type === 'border' ? nx.nom + ' ' + flag(nx.cc) : nx.type === 'city' ? nx.nom + (Math.abs(nx.xt) > urbanR(nx.pop) ? (nx.xt > 0 ? ' (à droite)' : ' (à gauche)') : '') : nx.nom) + ' · ' + fmtTime(new Date(clk.t(nx.d))) : '';
+}
+// alertes : nouveau pays, nouvelle mer, grande ville survolée
+const ZONE = { cur: null, cand: null, n: 0, city: '', cityT: 0 };
+function zoneAlerts(p, w) {
+  const flying = p.alt != null ? p.alt > 900 : (p.spd || 0) > 70;
+  const z = w.f ? 'c' + w.f.nom : w.sea ? 's' + w.sea : null;
+  if (z && z !== ZONE.cur) {
+    if (ZONE.cand === z) ZONE.n++; else { ZONE.cand = z; ZONE.n = 1; }
+    if (ZONE.n >= 2 || !ZONE.cur) {
+      if (ZONE.cur && flying && !WORLD.failed) { toast(w.f ? 'Frontière franchie → ' + w.f.nom + ' ' + flag(w.f.cc) : 'Tu survoles maintenant ' + w.sea); try { navigator.vibrate && navigator.vibrate([120, 80, 120]); } catch (e) { } }
+      ZONE.cur = z; ZONE.cand = null; ZONE.n = 0;
+    }
+  }
+  if (w.over && flying && w.over.c[0] !== ZONE.city && w.over.c[3] >= 150 && Date.now() - ZONE.cityT > 90000) { ZONE.cityT = Date.now(); toast('Tu survoles ' + w.over.c[0]); }
+  ZONE.city = w.over ? w.over.c[0] : '';
+}
+
 
 /* ---------- vol ---------- */
 const flight = () => { const a = AP[S.dep], b = AP[S.arr]; return a && b && a !== b ? { a, b, km: hav(a.lat, a.lon, b.lat, b.lon) } : null; };
@@ -364,7 +573,7 @@ function renderPass() {
 }
 function onConfig() {
   validSeat(); LS.set('seat', S.seat); LS.set('layout', S.layout); LS.set('perso', S.perso);
-  renderPass(); updateStats(); fitRoute(); drawMap(); checkTiles();
+  renderPass(); updateStats(); fitRoute(); drawMap(); checkTiles(); buildRoute(); renderRoute(true);
   if (window.MV3D) window.MV3D.setConfig(cfg());
 }
 const cfg = () => ({ layout: L(), layoutKey: S.layout, seat: seat3d(), seatLabel: S.seat || '', perso: S.perso, personOpts: personOpts(S.perso), colors: { SKIN, HAIRC, TOPS }, dep: AP[S.dep], arr: AP[S.arr], flightNo: (S.flightNo || '').toUpperCase(), gate: gateOf(), terminal: S.termIn || '' });
@@ -645,9 +854,11 @@ let placeT = 0;
 function refreshPlace() {
   const p = S.pos; if (!p) { $('#sOver').innerHTML = 'Au-dessus de : —'; return; }
   const now = Date.now(); if (now - placeT < 2500 && S.src === 'gps') return; placeT = now;
-  const txt = placeName(p.lat, p.lon);
+  const w = CITIES.list || WORLD.feats.length ? whereAt(p.lat, p.lon) : null, txt = placeName(p.lat, p.lon, CITIES.list ? w : null);
   $('#sOver').innerHTML = 'Au-dessus de : <b>' + esc(txt) + '</b>';
-  $('#dOver').textContent = 'Au-dessus de ' + txt;
+  $('#dOver').textContent = 'Au-dessus de : ' + txt;
+  if (w) zoneAlerts(p, w);
+  renderRoute();
 }
 
 /* ---------- carte façon Google Maps : satellite NASA (gardé hors-ligne) ou plan ---------- */
@@ -708,6 +919,7 @@ function fitRoute() {
 }
 function drawMap() { if (!map.raf) map.raf = requestAnimationFrame(() => { map.raf = 0; paintMap(); }); }
 let labelsCache = null;
+const APV = new Set(D.airports.map(a => a.ville));
 function countryLabels() {
   if (labelsCache || !WORLD.feats.length) return labelsCache || [];
   labelsCache = WORLD.feats.filter(f => f.nom).map(f => ({ nom: f.nom, c: d3.geoCentroid(f), a: d3.geoArea(f) }));
@@ -754,6 +966,15 @@ function paintMap() {
   if (f) {
     cx.beginPath(); path({ type: 'LineString', coordinates: [[f.a.lon, f.a.lat], [f.b.lon, f.b.lat]] });
     cx.setLineDash([8, 6]); cx.strokeStyle = '#ff6a45'; cx.lineWidth = 3; cx.stroke(); cx.setLineDash([]);
+  }
+  if (f && k !== 'plan' && Z >= 3.6 && ROUTE.items.length) {
+    cx.textAlign = 'left';
+    ROUTE.items.forEach(it => {
+      if (it.type !== 'city' || (Z < 5 && it.pop < 250) || APV.has(it.nom)) return;
+      const q = pr([it.lo, it.la]); if (!q || q[0] < -20 || q[0] > w + 20 || q[1] < -20 || q[1] > h + 20) return;
+      cx.fillStyle = '#ffe2d9'; cx.beginPath(); cx.arc(q[0], q[1], 3, 0, 7); cx.fill(); cx.strokeStyle = 'rgba(0,0,0,.6)'; cx.lineWidth = 1.2; cx.stroke();
+      halo(it.nom, q[0] + 6, q[1], '600 12px Barlow, system-ui, sans-serif', '#ffe2d9');
+    });
   }
   const tr = trackPts();
   if (tr && tr.length > 1) { cx.beginPath(); path({ type: 'LineString', coordinates: tr.map(t => [t[1], t[0]]) }); cx.strokeStyle = 'rgba(0,0,0,.35)'; cx.lineWidth = 6; cx.lineCap = 'round'; cx.stroke(); cx.strokeStyle = '#fff'; cx.lineWidth = 3.2; cx.stroke(); }
@@ -847,11 +1068,13 @@ function checkTiles() {
   const btn = $('#tilesBtn');
   if (inFrame) { btn.hidden = true; return setCk('#ckMap', 'bad', `Dans l'aperçu de Claude les images satellite sont bloquées. Dans l'appli installée : environ ${n} images, ${mb} Mo.`); }
   btn.hidden = false;
-  if (LS.get('tilesKey', '') === S.dep + S.arr) { btn.textContent = 'Mettre à jour'; return setCk('#ckMap', 'ok', `Carte satellite de ${S.dep} → ${S.arr} enregistrée pour le vol.`); }
+  const vil = CITIES.list ? ' Liste des villes survolées enregistrée.' : ' La liste des villes survolées sera enregistrée avec internet.';
+  if (LS.get('tilesKey', '') === S.dep + S.arr) { btn.textContent = 'Mettre à jour'; return setCk('#ckMap', CITIES.list ? 'ok' : 'bad', `Carte satellite de ${S.dep} → ${S.arr} enregistrée pour le vol.` + vil); }
   btn.textContent = 'Télécharger';
-  setCk('#ckMap', 'bad', `Pas encore enregistrée : environ ${n} images, ${mb} Mo. À faire avec le wifi.`);
+  setCk('#ckMap', 'bad', `Pas encore enregistrée : environ ${n} images, ${mb} Mo. À faire avec le wifi.` + vil);
 }
 async function downloadTiles() {
+  loadCities();
   if (!('caches' in window)) return setCk('#ckMap', 'bad', 'Ce navigateur ne peut pas garder la carte hors-ligne.');
   if (!navigator.onLine) return setCk('#ckMap', 'bad', 'Il faut internet pour télécharger la carte.');
   const urls = tileListForRoute(), q = urls.slice(), c = await caches.open('monvol-tiles'), btn = $('#tilesBtn');
@@ -1049,7 +1272,10 @@ setInterval(() => { liveTick(); renderLive(); }, 30000);
 renderLive(); setTimeout(liveTick, 2500);
 const setDelay = d => { S.delay = Math.max(0, (S.delay || 0) + d); LS.set('delay', S.delay); onConfig(); tripTick(); };
 $('#delayPlus').onclick = () => setDelay(15); $('#delayMinus').onclick = () => setDelay(-15);
-setInterval(() => { tripTick(); estTick(); }, 1000);
+setInterval(() => { tripTick(); estTick(); renderRoute(); }, 1000);
+{ const l = LS.get('cities', null); if (Array.isArray(l) && l.length > 1000) setCities(l); }
+setTimeout(() => loadCities(), 2500); window.addEventListener('online', () => loadCities());
+$('#routeAll').onclick = () => { ROUTE.all = !ROUTE.all; $('#routeBox').classList.toggle('all', ROUTE.all); renderRoute(true); };
 $('#goBtn').onclick = () => { if (!flight()) return toast('Choisis un départ et une arrivée différents.'); startGPS(); map.follow = true; map.z = 5.5; switchTab('map'); };
 $('#demoBtn').onclick = startDemo;
 $('#demoStop').onclick = stopDemo;

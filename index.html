@@ -169,6 +169,11 @@
           <div class="tile"><small id="tLocL">Heure à l'arrivée</small><b id="tLoc">—</b><span id="tLoc2">&nbsp;</span></div>
         </div>
         <div class="over" id="sOver">Au-dessus de : —</div>
+        <div class="route" id="routeBox" hidden>
+          <div class="route-head"><b>Ce que tu survoles</b><button class="linkbtn" id="routeAll">Tout voir</button></div>
+          <ol class="route-list" id="routeList"></ol>
+          <small class="route-src" id="routeSrc"></small>
+        </div>
         <button class="btn ghost small see3d" id="see3d">Voir l'avion en 3D</button>
         <div class="demo-ctl" id="demoCtl" hidden>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Vol de démo</b><button class="btn ghost small" id="demoStop">Arrêter</button></div>
@@ -210,6 +215,7 @@
         <div><small>Restant</small><b id="dRem">—</b></div>
         <div><small>Arrivée</small><b id="dEta">—</b></div>
         <div class="ov" id="dOver">—</div>
+        <div class="ov nx" id="dNext"></div>
       </div>
     </section>
   </main>

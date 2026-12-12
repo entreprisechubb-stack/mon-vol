@@ -38,6 +38,12 @@ Il faut une adresse en https pour que le téléphone accepte le GPS et le mode h
 2. Dans l'appli, onglet Mon vol, ouvre « Ta clé API gratuite » et colle ta clé. Elle reste seulement sur ton téléphone, jamais sur GitHub.
 3. Mets la date et le numéro de vol. De 4 h avant le départ jusqu'au décollage, l'appli vérifie toute seule toutes les 15 minutes (seulement quand elle est ouverte) : « À l'heure » ou « Retard +35 min », le terminal et la porte. Le terminal et la porte s'écrivent tout seuls dès qu'ils sont annoncés (avec une alerte, et aussi si la porte change). En cas de retard, ton parcours à l'aéroport se décale tout seul. Dans l'avion, elle garde la dernière info.
 
+## Ce que tu survoles (villes, pays, mers)
+- Onglet **Carte** : « Au-dessus de » indique la ville survolée (« Bordeaux · France ») ou la plus proche (« France · à 23 km au nord de Bordeaux »).
+- **Ce que tu survoles** : la liste des villes près de la route (à gauche ou à droite, à combien de km, et 👀 si tu les vois de ton hublot), les frontières et les mers, avec l'heure de passage. Avant le vol, les heures viennent de l'horaire ; en vol, de ta vraie vitesse GPS.
+- Une alerte quand tu passes une frontière ou une mer, et quand tu survoles une grande ville.
+- La liste d'environ 7 300 villes se télécharge toute seule la première fois que tu ouvres l'appli avec internet, puis reste dans le téléphone pour le vol.
+
 ## Dans l'avion
 - Appuie sur « Embarquer et suivre mon vol ».
 - Mets le téléphone près du hublot. Sans internet, le premier calage GPS peut prendre 2 à 5 minutes.

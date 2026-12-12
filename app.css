@@ -240,3 +240,24 @@ select.txt{appearance:none;-webkit-appearance:none;color:var(--ink)}
 .h2row{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .h2row{margin:30px 0 12px}.setup .h2row h2{margin:0 auto 0 0}
 #newFlight.sure{background:var(--warn);color:#2b1d00}
+
+/* ce que tu survoles */
+.route{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.route-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.route-head b{font-size:15px}
+.linkbtn{background:none;border:0;color:var(--accent2);font:600 14px Barlow,system-ui,sans-serif;cursor:pointer;padding:6px 0;min-height:34px}
+.route-list{list-style:none;margin:4px 0 0;padding:0}
+.route-list li{text-align:left;display:grid;grid-template-columns:46px 26px 1fr;gap:4px 6px;align-items:start;padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.06)}
+.route-list li:last-child{border-bottom:0}
+.route-list time{font:600 16px/1.2 "Barlow Condensed",sans-serif;color:var(--ink)}
+.route-list .ic{font-size:16px;line-height:1.2;text-align:center}
+.route-list .nm{font-size:14.5px;line-height:1.3;font-weight:600}
+.route-list .nm small{display:block;color:var(--mute);font-size:12.5px;font-weight:400}
+.route-list li.done{opacity:.42}
+.route-list li.next{background:rgba(255,106,69,.13);border-radius:10px}
+.route-list li.next time{color:var(--accent2)}
+.route-list li.msg{display:block;white-space:normal;color:var(--mute);font-size:13px}
+.route-src{display:block;white-space:normal;margin-top:4px;color:var(--mute);font-size:12px}
+.sheet.mini .route{display:none}
+.strip .ov.nx{color:var(--accent2);font-size:13px}
+.strip .ov.nx:empty{display:none}
