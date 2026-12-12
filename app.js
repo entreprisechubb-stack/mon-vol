@@ -443,7 +443,7 @@ const takeoffMark = () => { const m = LS.get('takeoffAt', null); return m && m.k
 const landMark = () => { const m = LS.get('landedAt', null); return m && m.k === landKey() ? m : null; };
 function renderMarks() {
   const s = schedule(), f = flight(), now = Date.now(); let html = '';
-  if (s && f) {
+  if (s && f && S.src !== 'demo') {
     const to = takeoffMark(), ld = landMark(), TL = s.TL;
     if (!to && !ld && now > s.D - 40 * 60000 && now < s.D + 75 * 60000) html += '<button class="btn mark" data-mk="to">✈️ Je décolle maintenant</button>';
     if (to && !ld && now - to.t < 20 * 60000) html += `<span class="mk-note">Décollage noté à ${fmtClock(to.t, f.a.tz)} · <button class="linkbtn" data-mk="to-x">annuler</button></span>`;

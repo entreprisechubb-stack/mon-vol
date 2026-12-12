@@ -16,10 +16,26 @@ const orbit = { air: { th: 0.7, ph: 0.38, d: 5.5 }, aplane: { th: 2.3, ph: 0.22,
 const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
 function loadScript(u) { return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => ko(new Error('Impossible de charger la 3D (' + u.split('/')[2] + ')')); document.head.appendChild(s); }); }
+// téléphones : 3D plus légère (moins de mémoire pour la carte graphique)
+const LOWGPU = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 function showErr(e) {
-  st.err = true; const box = $('#err3d');
-  box.textContent = "La 3D n'a pas pu démarrer : " + (e && e.message ? e.message : e) + (navigator.onLine ? '' : " · Ouvre l'appli une fois avec internet pour l'enregistrer.");
+  st.err = true; const box = $('#err3d'), msg = e && e.message ? e.message : String(e);
+  if (/webgl|context/i.test(msg)) {
+    box.innerHTML = 'La 3D est bloquée par ton navigateur pour l’instant (ça arrive quand la mémoire du téléphone est pleine). <b>Ferme complètement Chrome ou l’appli</b> (balaye-la dans les applis récentes), puis rouvre-la. La carte, les villes survolées et le reste marchent toujours. <button class="btn ghost small" id="retry3d">Réessayer</button>';
+    $('#retry3d').onclick = () => location.reload();
+  } else box.textContent = "La 3D n'a pas pu démarrer : " + msg + (navigator.onLine ? '' : " · Ouvre l'appli une fois avec internet pour l'enregistrer.");
   box.classList.add('show'); $('#load3d').style.display = 'none';
+}
+// on essaie plusieurs réglages, du plus beau au plus léger
+function makeRenderer() {
+  const tries = [
+    { antialias: !LOWGPU, logarithmicDepthBuffer: true, powerPreference: LOWGPU ? 'default' : 'high-performance' },
+    { antialias: false, logarithmicDepthBuffer: true, powerPreference: 'low-power' },
+    { antialias: false, logarithmicDepthBuffer: true, powerPreference: 'default', precision: 'mediump' }
+  ];
+  let last = null;
+  for (const o of tries) { try { return new T.WebGLRenderer(o); } catch (e) { last = e; } }
+  throw last || new Error('Error creating WebGL context.');
 }
 const latLon = (la, lo, r) => new T.Vector3(Math.cos(la * rad) * Math.cos(lo * rad) * r, Math.sin(la * rad) * r, -Math.cos(la * rad) * Math.sin(lo * rad) * r);
 
@@ -121,7 +137,7 @@ async function satLayer(target, W, H, levels, laTop, laBot, loL, loR) {
   return true;
 }
 function paintEarth() {
-  const W = renderer.capabilities.maxTextureSize >= 4096 ? 4096 : 2048, H = W / 2;
+  const W = renderer.capabilities.maxTextureSize >= 4096 && !LOWGPU ? 4096 : 2048, H = W / 2;
   const c = earthTex.image; c.width = W; c.height = H;
   paintLand(c.getContext('2d'), W, H, d3.geoEquirectangular().scale(W / (2 * Math.PI)).translate([W / 2, H / 2]), 3);
   earthTex.needsUpdate = true;
@@ -133,7 +149,7 @@ function updatePatch(force) {
   if (!force && patch.userData.la != null && MV.hav(p.lat, p.lon, patch.userData.la, patch.userData.lo) < 280) return;
   const Dl = 6, la0 = p.lat, lo0 = p.lon;
   const laMax = Math.min(88, la0 + Dl), laMin = Math.max(-88, la0 - Dl), dLo = Dl / Math.max(0.35, Math.cos(la0 * rad));
-  const W = 2048, s = W / (2 * dLo), H = Math.max(64, Math.round(s * (laMax - laMin)));
+  const W = LOWGPU ? 1024 : 2048, s = W / (2 * dLo), H = Math.max(64, Math.round(s * (laMax - laMin)));
   const c = patch.material.map.image; c.width = W; c.height = H;
   const proj = d3.geoEquirectangular().rotate([-lo0, 0]).center([0, (laMax + laMin) / 2]).scale(s * 180 / Math.PI).translate([W / 2, H / 2]);
   paintLand(c.getContext('2d'), W, H, proj, Math.round(la0 * 100 + lo0 * 10));
@@ -211,9 +227,19 @@ function liveryCanvases(geo) {
 /* ---------- construction de la scène ---------- */
 function build() {
   window.MVP.init(T);
-  renderer = new T.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer = makeRenderer();
+  renderer.setPixelRatio(Math.min(LOWGPU ? 1.5 : 2, window.devicePixelRatio || 1));
   $('#three').appendChild(renderer.domElement);
+  // si le téléphone reprend la mémoire de la carte graphique : pause, puis relance
+  renderer.domElement.addEventListener('webglcontextlost', ev => {
+    ev.preventDefault(); st.lost = true; if (raf) cancelAnimationFrame(raf); raf = null;
+    const box = $('#err3d'); box.textContent = 'La 3D se relance…'; box.classList.add('show');
+    clearTimeout(st.lostT); st.lostT = setTimeout(() => { if (st.lost) showErr(new Error('WebGL context lost')); }, 5000);
+  }, false);
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    st.lost = false; st.err = false; clearTimeout(st.lostT); $('#err3d').classList.remove('show');
+    if (st.visible && !raf) { lastT = performance.now(); raf = requestAnimationFrame(frame); }
+  }, false);
   scene = new T.Scene();
   camera = new T.PerspectiveCamera(55, 1, 0.03, 500000);
   scene.fog = new T.Fog(0xa8d1f2, 400, 9000);
@@ -578,6 +604,7 @@ function targetPos() {
 function bearingTo(a, b) { const y = Math.sin((b.lon - a.lon) * rad) * Math.cos(b.lat * rad), x = Math.cos(a.lat * rad) * Math.sin(b.lat * rad) - Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos((b.lon - a.lon) * rad); return (Math.atan2(y, x) / rad + 360) % 360; }
 const wrap = a => ((a % 360) + 540) % 360 - 180;
 function frame(now) {
+  if (st.lost) { raf = null; return; }
   raf = requestAnimationFrame(frame);
   try {
     const dt = Math.min(0.1, (now - lastT) / 1000 || 0.016); lastT = now;
