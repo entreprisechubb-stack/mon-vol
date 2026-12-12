@@ -406,14 +406,28 @@ function buildCabin(g) {
     if (!isMe && !free && rnd() < 0.62) pax.push([x, z]);
   }));
   [cush, back, head].forEach(o => { o.frustumCulled = false; cabin.add(o); });
-  // autres passagers : vrais personnages assis, regroupés en une seule géométrie
+  // autres passagers : vrais personnages assis, par groupes d'embarquement (l'arrière d'abord)
   {
     const MVP = window.MVP, R2 = rng(41), temps = [];
     MVP.quality = 0.55;
     for (let i = 0; i < 22; i++) { const p = MVP.makePerson(MVP.random(R2, R2() < 0.1 ? 'kid' : R2() < 0.15 ? 'senior' : 'adult')); p.state = 'sit'; p.seatY = 0.45; p.update(0); const l = []; MVP.bake(p, new T.Matrix4(), l); temps.push(MVP.merge(l)); }
+    const ordered = pax.map(q => ({ q, k: q[1] + (rnd() - 0.5) * 6 })).sort((u, v) => v.k - u.k).map(e => e.q);
+    const N = 12; st.paxChunks = [];
+    for (let c = 0; c < N; c++) {
+      const part = ordered.slice(Math.floor(c * ordered.length / N), Math.floor((c + 1) * ordered.length / N));
+      if (!part.length) continue;
+      const list = part.map(([x, z]) => ({ g: temps[Math.floor(rnd() * temps.length)], c: null, m: new T.Matrix4().makeTranslation(x, yF, z + 0.02) }));
+      const pm = new T.Mesh(MVP.merge(list), MVP.MAT); pm.frustumCulled = false; cabin.add(pm); st.paxChunks.push(pm);
+    }
+    // l'équipage (debout dans les allées)
+    const aisles0 = []; let i0 = 0; g.L.groups.forEach((n, gi) => { i0 += n; if (gi < g.L.groups.length - 1) aisles0.push((xs[i0 - 1] + xs[i0]) / 2); });
+    const crew = [], spots = [[aisles0[0], zF + 0.7, Math.PI], [aisles0[aisles0.length - 1], (zF + zB) / 2, 0], [aisles0[0], zB - 0.8, 0]];
+    spots.forEach(([x, z, yaw]) => { const p = MVP.makePerson(MVP.random(R2, 'staff')); p.state = 'idle'; p.update(0); MVP.bake(p, new T.Matrix4().compose(new T.Vector3(x, yF, z), new T.Quaternion().setFromEuler(new T.Euler(0, yaw, 0)), new T.Vector3(1, 1, 1)), crew); });
+    const cm = new T.Mesh(MVP.merge(crew), MVP.MAT); cm.frustumCulled = false; cabin.add(cm);
     MVP.quality = 1;
-    const list = pax.map(([x, z]) => ({ g: temps[Math.floor(rnd() * temps.length)], c: null, m: new T.Matrix4().makeTranslation(x, yF, z + 0.02) }));
-    if (list.length) { const pm = new T.Mesh(MVP.merge(list), MVP.MAT); pm.frustumCulled = false; cabin.add(pm); }
+    // passagers qui avancent dans l'allée pendant l'embarquement
+    st.boarders = [];
+    for (let i = 0; i < 3; i++) { const o = MVP.random(R2, 'adult'); o.backpack = ['#2c3e50', '#c0392b', '#16a085'][i]; const p = MVP.makePerson(o); p.root.visible = false; cabin.add(p.root); st.boarders.push({ p, off: i * 9, aisle: aisles0[i % aisles0.length], row: rowsZ[Math.floor(rnd() * rowsZ.length)] }); }
   }
 
   // toi
@@ -435,7 +449,7 @@ function updateRoute() {
   const ip = d3.geoInterpolate([c.dep.lon, c.dep.lat], [c.arr.lon, c.arr.lat]), pts = [];
   for (let i = 0; i <= 160; i++) { const p = ip(i / 160); pts.push(latLon(p[1], p[0], R + 40)); }
   routeLine.geometry.dispose(); routeLine.geometry = new T.BufferGeometry().setFromPoints(pts); routeLine.computeLineDistances();
-  [c.dep, c.arr].forEach(a => { const m = new T.Mesh(new T.SphereGeometry(R * 0.006, 16, 12), new T.MeshBasicMaterial({ color: 0xff6a45, fog: false })); m.position.copy(latLon(a.lat, a.lon, R + 20)); m.userData.code = a.code; world.add(m); apMarks.push(m); });
+  [c.dep, c.arr].forEach(a => { const m = new T.Mesh(new T.SphereGeometry(R * 0.006, 16, 12), new T.MeshBasicMaterial({ color: 0xff6a45, fog: false })); m.position.copy(latLon(a.lat, a.lon, R + 20)); m.userData.code = a.code; m.visible = st.mode === 'globe'; world.add(m); apMarks.push(m); });
 }
 function updateTrack() {
   const tr = st.track || [];
@@ -454,6 +468,7 @@ function applyMode() {
   marker.visible = m === 'globe'; halo.visible = m === 'globe'; sky.visible = m !== 'globe';
   if (puffs) puffs.visible = m !== 'globe';
   routeLine.visible = m === 'globe' && !!(st.cfg && st.cfg.dep && st.cfg.arr && st.cfg.dep !== st.cfg.arr);
+  apMarks.forEach(o => { o.visible = m === 'globe'; });
   trackLine.visible = m === 'globe' && (st.track || []).length > 1;
   cloudLayer.material.opacity = m === 'globe' ? 0.8 : 0.45;
   camera.fov = m === 'window' ? orbit.win.fov : 55; camera.updateProjectionMatrix();
@@ -461,7 +476,7 @@ function applyMode() {
 function sph(o) { return new T.Vector3(o.d * Math.cos(o.ph) * Math.sin(o.th), o.d * Math.sin(o.ph), o.d * Math.cos(o.ph) * Math.cos(o.th)); }
 function placeCamera(res) {
   const m = st.mode;
-  if (m === 'airport') {
+  if (res) {
     const o = res.follow === 'plane' ? orbit.aplane : orbit.air, tg = res.target, p = sph(o).add(tg);
     if (res.inside) { p.x = Math.max(-25.4, Math.min(25.4, p.x)); p.y = Math.max(0.4, Math.min(8.6, p.y)); p.z = Math.max(-69.4, Math.min(29.4, p.z)); }
     if (res.inBridge) { p.x = Math.max(26.6, p.x); p.y = Math.max(0.6, Math.min(2.4, p.y)); p.z = Math.max(-51.1, Math.min(-48.9, p.z)); }
@@ -490,7 +505,7 @@ function input() {
   const el = renderer.domElement, pts = new Map(); let pinch = 0;
   const zoom = f => {
     const m = st.mode;
-    if (m === 'airport') { if (st.air && st.air.follow === 'plane') orbit.aplane.d = Math.max(25, Math.min(700, orbit.aplane.d / f)); else orbit.air.d = Math.max(1.6, Math.min(30, orbit.air.d / f)); }
+    if (st.airView) { if (st.air && st.air.follow === 'plane') orbit.aplane.d = Math.max(25, Math.min(700, orbit.aplane.d / f)); else orbit.air.d = Math.max(1.6, Math.min(30, orbit.air.d / f)); }
     else if (m === 'ext') orbit.ext.d = Math.max(22 * st.geo.k, Math.min(2500, orbit.ext.d / f));
     else if (m === 'cabin') orbit.cabin.d = Math.max(0.55, Math.min(3.4, orbit.cabin.d / f));
     else if (m === 'globe') orbit.globe.d = Math.max(1.25 * R, Math.min(8 * R, orbit.globe.d / f));
@@ -503,7 +518,7 @@ function input() {
     if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom(d / pinch); pinch = d; return; }
     const dx = (e.clientX - p0[0]) * 0.006, dy = (e.clientY - p0[1]) * 0.006, m = st.mode;
     if (m === 'window') { const w = orbit.win, sd = st.seat.side; w.yaw = Math.max(-1.25, Math.min(1.25, w.yaw - dx * sd * 0.7)); w.pitch = Math.max(-1.1, Math.min(0.6, w.pitch + dy * 0.7)); }
-    else { const o = m === 'airport' ? (st.air && st.air.follow === 'plane' ? orbit.aplane : orbit.air) : orbit[m]; o.th -= dx; o.ph = Math.max(m === 'globe' ? -1.4 : m === 'airport' ? -0.1 : -0.5, Math.min(1.45, o.ph + dy)); }
+    else { const o = st.airView ? (st.air && st.air.follow === 'plane' ? orbit.aplane : orbit.air) : orbit[m]; o.th -= dx; o.ph = Math.max(m === 'globe' ? -1.4 : st.airView ? -0.1 : -0.5, Math.min(1.45, o.ph + dy)); }
   });
   const up = e => { pts.delete(e.pointerId); pinch = 0; };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
@@ -572,8 +587,11 @@ function frame(now) {
       const want = ['cabine'].includes(key) ? 'cabin' : key === 'vol' ? 'ext' : 'airport';
       if (want !== st.mode) setMode(want, true);
     }
-    if (st.mode === 'airport') {
+    const preflight = !!key && key !== 'vol';
+    st.airView = st.mode === 'airport' || (st.mode === 'ext' && preflight);
+    if (st.airView) {
       const MVA = window.MVA;
+      if (st.mode === 'ext') info = Object.assign({}, info || {}, { followPlane: true });
       if (!MVA.ready) MVA.build(T, { skin, geo: st.geo, skyMat: sky.material, cfg: st.cfg, sunLocal, skyColors, C });
       if (st.airCfg !== st.cfg) { st.airCfg = st.cfg; MVA.setPerso(st.cfg); }
       const res = MVA.update(dt, nowMs, sch, info); st.air = res; window.MV3D.sub = res.sub;
@@ -583,12 +601,15 @@ function frame(now) {
         if (AIRCAM[res.key] != null) Object.assign(orbit.air, { th: AIRCAM[res.key], ph: 0.32, d: 5.5 });
         if (res.follow === 'plane') Object.assign(orbit.aplane, { th: 2.3, ph: 0.22, d: 80 });
       }
+      if (st.mode !== st.lastAirMode) { st.lastAirMode = st.mode; if (st.mode === 'ext') Object.assign(orbit.aplane, { th: 2.3, ph: 0.22, d: 80 });
+      }
       placeCamera(res);
       renderer.render(MVA.scene, camera);
       res.labels.forEach(l => lab(l.key, l.text, l.pos, l.cls));
       hideOld();
       return;
     }
+    st.lastAirMode = null;
     window.MV3D.sub = '';
     // montée à bord : ton personnage arrive dans l'allée et s'assoit
     if (meP && st.seat) {
@@ -603,7 +624,26 @@ function frame(now) {
         if (meP.bag) meP.bag.visible = tau < t1 + 3;
         window.MV3D.sub = tau < t1 ? 'Avance dans l’allée' : tau < t2 ? 'Range son sac dans le coffre' : tau < t3 ? 'Rejoint sa place' : 'Assis à sa place ' + st.cfg.seat;
       } else if (meP.bag) meP.bag.visible = false;
+      // petits gestes une fois assis
+      let item = null;
+      if (state === 'sit' && !before) { const c = (nowMs / 1000) % 50; if (c < 12) { state = 'sitPhone'; item = 'phone'; } else if (c > 22 && c < 25) state = 'sitStretch'; else if (c > 33 && c < 38) yaw = -s.side * 0.35; }
+      if (meP.itemKind !== item) { window.MVP.hold(meP, item); meP.itemKind = item; }
       me.position.set(x, g2.yF, z); me.rotation.y = yaw; meP.state = state; meP.speed = 0.8; meP.update(dt);
+      // les autres passagers montent au fur et à mesure
+      const k2 = ph ? ph.key : null;
+      const frac = !ph ? 1 : ['avant', 'arrivee', 'enregistrement', 'securite', 'repas', 'porte'].includes(k2) ? 0 : k2 === 'embarquement' ? Math.min(0.85, 0.85 * ph.tau / Math.max(1, ph.dur - 60)) : k2 === 'cabine' ? Math.min(1, 0.85 + 0.15 * ph.tau / Math.max(1, ph.dur * 0.6)) : 1;
+      const nOn = Math.round(frac * st.paxChunks.length);
+      st.paxChunks.forEach((m, i) => { m.visible = i < nOn; });
+      const boarding = frac > 0 && frac < 1 && st.mode === 'cabin';
+      st.boarders.forEach(b => {
+        b.p.root.visible = boarding; if (!boarding) return;
+        const z0 = g2.zF + 0.6, L = Math.max(2, b.row - z0), dur = L / 0.8 + 5, u = ((nowMs / 1000 + b.off) % dur);
+        if (u < L / 0.8) { b.p.root.position.set(b.aisle, g2.yF, z0 + u * 0.8); b.p.root.rotation.y = Math.PI; b.p.state = 'walk'; }
+        else { b.p.root.position.set(b.aisle, g2.yF, b.row); b.p.state = u < L / 0.8 + 3.5 ? 'lift' : 'idle'; if (u > dur - 0.3) b.row = st.geo.rowsZ[Math.floor(Math.random() * st.geo.rowsZ.length)]; }
+        b.p.speed = 0.8; b.p.update(dt);
+      });
+      if (st.mode === 'cabin' && ph && frac === 0) window.MV3D.sub = 'L’avion attend ses passagers · l’équipage prépare la cabine';
+      else if (st.mode === 'cabin' && ph && k2 === 'embarquement') window.MV3D.sub = 'Les passagers embarquent · ' + Math.round(frac * 100) + ' % à bord';
     }
 
     // position affichée qui glisse en douceur vers la vraie

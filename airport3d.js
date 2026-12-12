@@ -413,7 +413,18 @@ function meScript(key, tau, Dur) {
   if (key === 'porte') {
     if (tau < 6) { st(-12, -22.65, 0, 'idle'); o.sub = 'Se lève'; return o; }
     const w = W(6, P_G(), 1.25);
-    if (w.done) { st(11, seatZ(), -Math.PI / 2, 'sit'); o.sit = true; o.sub = 'Attend à la porte · ton avion est derrière la vitre'; return o; }
+    if (w.done) {
+      const tt = tau - 6 - w.dur, u = (tt - 150) % 420, sz = seatZ();
+      if (tt > 150 && u < 42 && tau < Dur - 90) {
+        const out = [[11, sz], [12.6, sz - 1.4], [22.6, sz - 2.2]];
+        if (u < 2) { st(11, sz, -Math.PI / 2, 'idle'); o.sub = 'Se lève pour se dégourdir les jambes'; o.calm = true; return o; }
+        if (u < 16) { const ww = walkSeg(u, 2, out, 1.0); Object.assign(o, { x: ww.x, z: ww.z, yaw: ww.yaw, state: ww.done ? 'idle' : 'walk' }); o.sub = 'Va regarder les avions par la vitre'; return o; }
+        if (u < 28) { st(22.6, sz - 2.2, -Math.PI / 2, 'idle'); o.sub = 'Regarde ton avion par la vitre'; o.calm = true; return o; }
+        const ww = walkSeg(u, 28, out.slice().reverse(), 1.0);
+        if (!ww.done) { Object.assign(o, { x: ww.x, z: ww.z, yaw: ww.yaw, state: 'walk' }); o.sub = 'Retourne s’asseoir'; return o; }
+      }
+      st(11, sz, -Math.PI / 2, 'sit'); o.sit = true; o.sub = 'Attend à la porte · ton avion est derrière la vitre'; return o;
+    }
     o.sub = 'Va à la porte ' + (A.ctx.cfg.gate || ''); return o;
   }
   if (key === 'embarquement') {
@@ -431,6 +442,25 @@ function meScript(key, tau, Dur) {
   }
   o.vis = false; o.sub = '';
   return o;
+}
+/* petits gestes pendant les attentes : téléphone, regarder autour, s'étirer, boire un café */
+function fidget(ms, tau, key) {
+  if (!ms.vis || ms.calm) return;
+  if (ms.state === 'sit' && key === 'porte') {
+    const c = tau % 75;
+    if (c < 16) { ms.state = 'sitPhone'; ms.item = 'phone'; }
+    else if (c > 30 && c < 34) ms.state = 'sitStretch';
+    else if (c > 46 && c < 58) { ms.state = 'sitDrink'; ms.item = 'coffee'; }
+    else if (c > 62 && c < 68) ms.yawOff = 0.45;
+    return;
+  }
+  if (ms.state === 'idle' || ms.state === 'standPull') {
+    const c = (tau + 7) % 34;
+    if (c < 4) ms.yawOff = 0.55;
+    else if (c > 10 && c < 14) ms.yawOff = -0.55;
+    else if (ms.state === 'idle' && !ms.item && c > 18 && c < 28) { ms.state = 'phone'; ms.item = 'phone'; }
+    else if (ms.state === 'idle' && ms.item === 'pass' && c > 18 && c < 22) ms.state = 'show';
+  }
 }
 /* l'avion : repoussage, roulage, décollage */
 function planeScript(key, tau, Dur) {
@@ -477,9 +507,10 @@ MVA.update = function (dt, now, sched, info) {
   A.stepKey = key;
   if (now - A.lastBoard > 20000 || A.lastKey !== key) { A.lastBoard = now; A.lastKey = key; A.boardRows = boardRows(); redraw(A.boardTex); redraw(A.gateTex); redraw(A.deskTex); }
   const ms = meScript(key, tau, Dur), me = A.me;
+  fidget(ms, tau, key);
   me.root.visible = ms.vis;
   me.root.position.set(ms.x, 0, ms.z);
-  let dy = ((ms.yaw - me.root.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI; me.root.rotation.y += dy * Math.min(1, dt * 8);
+  let dy = ((ms.yaw + (ms.yawOff || 0) - me.root.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI; me.root.rotation.y += dy * Math.min(1, dt * (ms.yawOff ? 3 : 8));
   me.state = ms.state; me.speed = ms.state === 'pull' ? 1.2 : 1.25; me.seatY = 0.45;
   if (me.itemKind !== ms.item) { MVP.hold(me, ms.item); me.itemKind = ms.item; }
   // valise
@@ -516,10 +547,10 @@ MVA.update = function (dt, now, sched, info) {
   A.scene.background = C.h; A.scene.fog.color.copy(C.h);
   A.plane.traverse(o => { if (o.isMesh && o.material && o.material.emissiveMap) o.material.emissiveIntensity = (1 - k.day) * 0.9; });
   // ce que la caméra suit
-  const followPlane = key === 'cabine' || key === 'roulage' || key === 'decollage' || key === 'vol' || (key === 'embarquement' && !ms.vis);
+  const followPlane = (info && info.followPlane) || key === 'cabine' || key === 'roulage' || key === 'decollage' || key === 'vol' || (key === 'embarquement' && !ms.vis);
   const target = followPlane ? new T.Vector3(ps.x, ps.y + 2, ps.z) : new T.Vector3(ms.x, ms.sit ? 1.0 : 1.25, ms.z);
   const labels = [];
-  if (ms.vis) labels.push({ key: 'ap_me', text: (A.ctx.cfg.perso.name || 'Moi') + ' · ' + A.ctx.cfg.seat, pos: new T.Vector3(ms.x, me.headY + 0.45, ms.z), cls: 'me' });
+  if (ms.vis && !(info && info.followPlane)) labels.push({ key: 'ap_me', text: (A.ctx.cfg.perso.name || 'Moi') + ' · ' + A.ctx.cfg.seat, pos: new T.Vector3(ms.x, me.headY + 0.45, ms.z), cls: 'me' });
   if (followPlane) labels.push({ key: 'ap_plane', text: 'Ton avion · ' + (A.ctx.cfg.flightNo || A.ctx.cfg.seat), pos: new T.Vector3(ps.x, ps.y + 9, ps.z), cls: 'me' });
   const subs = { cabine: 'À bord · s’installe à la place ' + A.ctx.cfg.seat, roulage: tau < 240 ? 'Portes fermées · la passerelle se retire' : tau < 420 ? 'L’avion est repoussé' : 'L’avion roule vers la piste', decollage: info && info.waiting ? 'En attente de décollage au bout de la piste' : tau < 40 ? 'Accélère sur la piste' : 'Décolle !', vol: 'En vol' };
   return { target, follow: followPlane ? 'plane' : 'me', key, tau, Dur, sub: ms.sub || subs[key] || '', labels, inside: !followPlane && ms.z < 29.8 && ms.z > -69.8 && ms.x < 25.8 && ms.x > -25.8, inBridge: ms.vis && ms.x > 26 };

@@ -175,11 +175,13 @@ function pose(p, dt) {
     if (st === 'pull') { J.rs.rotation.x = -0.32; J.re.rotation.x = 0.05; }
     y += Math.abs(Math.cos(p.phase)) * 0.025 * p.s - 0.012 * p.s;
     p.hips.rotation.x = run ? 0.12 : 0.03;
-  } else if (st === 'sit' || st === 'eat') {
+  } else if (st.startsWith('sit') || st === 'eat') {
     y = p.seatY + 0.07 * p.s;
     J.lt.rotation.x = J.rt.rotation.x = Math.PI / 2 - 0.08; J.lk.rotation.x = J.rk.rotation.x = -(Math.PI / 2 - 0.12);
     setArms(J, 0.4, 0.85, 0.4, 0.85);
-    if (st === 'eat') { const k = 0.5 + 0.5 * Math.sin(p.t * 1.4); J.rs.rotation.x = 0.4 + 0.75 * k; J.re.rotation.x = 0.85 + 1.0 * k; }
+    if (st === 'eat' || st === 'sitDrink') { const k = 0.5 + 0.5 * Math.sin(p.t * (st === 'eat' ? 1.4 : 0.9)); J.rs.rotation.x = 0.4 + 0.75 * k; J.re.rotation.x = 0.85 + 1.0 * k; }
+    if (st === 'sitPhone') { J.rs.rotation.x = 0.75; J.re.rotation.x = 1.7; J.ls.rotation.x = 0.6; J.le.rotation.x = 1.25; }
+    if (st === 'sitStretch') { setArms(J, 2.9, 0.2, 2.9, 0.2); y += 0.02 * p.s; }
     p.hips.rotation.x = -0.06;
   } else if (st === 'show') { setArms(J, 0.05, 0.15, 1.2, 0.35); }
   else if (st === 'lift') { setArms(J, 2.9, 0.25, 2.9, 0.25); y += 0.03 * p.s; }
@@ -199,10 +201,12 @@ MVP.hold = function (p, kind) {
   if (kind === 'id') P.add(box(0.085 * s, 0.055 * s, 0.006 * s), '#3d6fb5', 0, 0, 0).add(box(0.025 * s, 0.03 * s, 0.007 * s), '#e8d5b5', -0.02 * s, 0, 0);
   if (kind === 'pass') P.add(box(0.19 * s, 0.08 * s, 0.004 * s), '#f6f1e6', 0, 0, 0).add(box(0.05 * s, 0.081 * s, 0.005 * s), '#ff6a45', 0.07 * s, 0, 0);
   if (kind === 'tray') P.add(box(0.36, 0.02, 0.26), '#8a5a3c', 0, 0, 0).add(cyl(0.035, 0.03, 0.12, 8), '#f2f2f2', 0.1, 0.07, 0).add(cyl(0.06, 0.06, 0.05, 10), '#d9a35a', -0.06, 0.035, 0);
+  if (kind === 'phone') P.add(box(0.072 * s, 0.145 * s, 0.012 * s), '#15191e', 0, 0, 0).add(box(0.062 * s, 0.128 * s, 0.003 * s), '#8fc1ff', 0, 0, -0.007 * s);
   if (kind === 'coffee') P.add(cyl(0.035, 0.03, 0.11, 8), '#f2f2f2', 0, 0, 0).add(cyl(0.037, 0.037, 0.03, 8), '#7a4a2a', 0, 0.02, 0);
   const m = P.mesh();
   m.position.set(0, -p.J.foL - 0.06 * s, kind === 'tray' ? -0.15 : -0.03);
   if (kind === 'id' || kind === 'pass') m.rotation.x = -1.2;
+  if (kind === 'phone') { m.rotation.x = -0.6; m.position.z = -0.02; }
   p.J.re.add(m); p.item = m;
 };
 
