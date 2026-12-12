@@ -263,3 +263,9 @@ select.txt{appearance:none;-webkit-appearance:none;color:var(--ink)}
 .strip .ov.nx:empty{display:none}
 #timeline li.sep{display:block;margin-top:10px;padding:4px 0;color:var(--accent2);font-size:13px;font-weight:600;border:0;background:none}
 #timeline li.sep::before{display:none}
+.marks{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 2px}
+.btn.mark{min-height:44px;padding:0 16px;font-size:15px;border-radius:12px}
+.mk-note{font-size:13px;color:var(--mute)}
+.mk-note .linkbtn{min-height:28px;padding:0 2px;font-size:13px}
+.strip .ov.marks{white-space:normal;overflow:visible}
+#toast{pointer-events:none}

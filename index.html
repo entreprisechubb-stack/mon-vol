@@ -174,6 +174,7 @@
           <ol class="route-list" id="routeList"></ol>
           <small class="route-src" id="routeSrc"></small>
         </div>
+        <div class="marks" id="marksMap" hidden></div>
         <button class="btn ghost small see3d" id="see3d">Voir l'avion en 3D</button>
         <div class="demo-ctl" id="demoCtl" hidden>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Vol de démo</b><button class="btn ghost small" id="demoStop">Arrêter</button></div>
@@ -207,7 +208,8 @@
       <div class="trip" id="trip">
         <div class="trip-top"><b id="tripStep">—</b><span id="tripCount" class="num"></span></div>
         <div class="trip-sub" id="tripSub"></div>
-        <div class="trip-row"><span id="tripNext"></span><span class="trip-btns"><span id="delayInfo"></span><button class="btn ghost small" id="delayMinus">−15 min</button><button class="btn ghost small" id="delayPlus">Retard +15 min</button></span></div>
+        <div class="marks" id="marksTrip" hidden></div>
+        <div class="trip-row"><span id="tripNext"></span><span class="trip-btns"><span id="delayInfo"></span><button class="btn ghost small" id="delayMinus">−5 min</button><button class="btn ghost small" id="delayPlus">Retard +5 min</button></span></div>
       </div>
       <div class="strip">
         <div><small>Altitude</small><b id="dAlt">—</b></div>
@@ -216,6 +218,7 @@
         <div><small>Arrivée</small><b id="dEta">—</b></div>
         <div class="ov" id="dOver">—</div>
         <div class="ov nx" id="dNext"></div>
+        <div class="ov marks" id="marksStrip" hidden></div>
       </div>
     </section>
   </main>

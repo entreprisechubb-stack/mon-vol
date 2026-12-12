@@ -438,10 +438,33 @@ const STEPS_SHORT = [['arrivee', -120, 'Arrivée à l’aéroport'], ['enregistr
 // l'arrivée : secondes par rapport au toucher des roues
 const ARR_STEPS = [['approche', -150, 'Approche finale'], ['atterrissage', 0, 'Atterrissage'], ['roulage_arr', 60, 'Roulage jusqu’à la porte'], ['debarquement', 330, 'Débarquement'], ['bagages', 870, 'Récupération des bagages'], ['sortie', 1350, 'Sortie de l’aéroport'], ['fin', 1560, 'Arrivé !']];
 const landKey = () => [S.dep, S.arr, S.depDate].join('|');
+// « Je décolle maintenant » et « J'ai atterri » : on note l'heure réelle, tout se recale dessus
+const takeoffMark = () => { const m = LS.get('takeoffAt', null); return m && m.k === landKey() ? m : null; };
+const landMark = () => { const m = LS.get('landedAt', null); return m && m.k === landKey() ? m : null; };
+function renderMarks() {
+  const s = schedule(), f = flight(), now = Date.now(); let html = '';
+  if (s && f) {
+    const to = takeoffMark(), ld = landMark(), TL = s.TL;
+    if (!to && !ld && now > s.D - 40 * 60000 && now < s.D + 75 * 60000) html += '<button class="btn mark" data-mk="to">✈️ Je décolle maintenant</button>';
+    if (to && !ld && now - to.t < 20 * 60000) html += `<span class="mk-note">Décollage noté à ${fmtClock(to.t, f.a.tz)} · <button class="linkbtn" data-mk="to-x">annuler</button></span>`;
+    if (!ld && TL && now > Math.min(TL - 40 * 60000, s.D + (TL - s.D) * 0.6) && now < TL + 60 * 60000) html += '<button class="btn mark" data-mk="ld">🛬 J’ai atterri</button>';
+    if (ld && now - ld.t < 30 * 60000) html += `<span class="mk-note">Atterrissage noté à ${fmtClock(ld.t, f.b.tz)} · <button class="linkbtn" data-mk="ld-x">annuler</button></span>`;
+  }
+  ['#marksMap', '#marksTrip', '#marksStrip'].forEach(id => { const el = $(id); if (!el) return; if (el.innerHTML !== html) el.innerHTML = html; el.hidden = !html; });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-mk]'); if (!b) return;
+  const f = flight(), k = b.dataset.mk, now = Date.now(); if (!f) return;
+  if (k === 'to') { LS.set('takeoffAt', { k: landKey(), t: now }); toast('Décollage noté à ' + fmtClock(now, f.a.tz) + ' · tout est recalé dessus'); }
+  if (k === 'to-x') { LS.set('takeoffAt', null); toast('Décollage annulé · retour à l’horaire'); }
+  if (k === 'ld') { LS.set('landedAt', { k: landKey(), t: now }); toast('Bienvenue à ' + f.b.ville + ' ! Atterrissage noté à ' + fmtClock(now, f.b.tz)); }
+  if (k === 'ld-x') { LS.set('landedAt', null); toast('Atterrissage annulé'); }
+  schedMemo.k = null; onConfig(); estTick(); tripTick(); renderRoute(true);
+});
 // heure du toucher des roues : détecté par le GPS, sinon estimé (GPS en vol), sinon d'après l'horaire
 function landingTime(D) {
   const f = flight(); if (!f) return null;
-  const ld = LS.get('landedAt', null); if (ld && ld.k === landKey()) return ld.t;
+  const ld = landMark(); if (ld) return ld.t;
   const p = S.pos;
   if (S.src === 'gps' && p && (p.spd || 0) > 60) { const rem = hav(p.lat, p.lon, f.b.lat, f.b.lon); return Date.now() + rem / (Math.min(p.spd, 240) / 1000) * 1.08 * 1000 + 30000; }
   return D + flightProfile(f.km).T * 1000;
@@ -458,9 +481,9 @@ function detectLanding(p) {
 let schedMemo = { k: null, v: null };
 function schedule() {
   const f = flight(); if (!f || !S.depDate || !S.depTime) return null;
-  const k = [S.dep, S.arr, S.depDate, S.depTime, S.delay].join('|');
+  const to = takeoffMark(), k = [S.dep, S.arr, S.depDate, S.depTime, S.delay, to ? to.t : 0].join('|');
   if (schedMemo.k === k) return withArrival(schedMemo.v);
-  let D; try { D = zonedToUtc(S.depDate, S.depTime, f.a.tz) + (S.delay || 0) * 60000; } catch (e) { return null; }
+  let D; try { D = to ? to.t : zonedToUtc(S.depDate, S.depTime, f.a.tz) + (S.delay || 0) * 60000; } catch (e) { return null; }
   if (!isFinite(D)) return null;
   const steps = (f.km > 3500 ? STEPS_LONG : STEPS_SHORT).map(([key, m, label]) => ({ key, t: D + m * 60000, label }));
   schedMemo = { k, v: { D, steps, depSteps: steps, delay: S.delay || 0, long: f.km > 3500 } };
@@ -701,7 +724,7 @@ function estTick() {
   if (S.src === 'gps' || S.src === 'demo') return;
   const s = schedule(), f = flight();
   const el = s && f ? (Date.now() - s.D) / 1000 : -1, TT = f ? f.km / 0.236 + 1500 : 0;
-  if (s && f && el > 150 && el < TT) {
+  if (s && f && el > 150 && el < TT && !landMark()) {
     const p = demoAt(el, TT); if (!p) return; p.src = 'sched'; p.t = Date.now();
     if (S.src !== 'sched') { S.src = 'sched'; S.hist = []; }
     setPill('demo', 'Position estimée'); feed(p);
@@ -717,6 +740,7 @@ function renderTimeline(s) {
   box.innerHTML = s.steps.map((st, i) => `${st.key === 'approche' ? '<li class="sep">À l’arrivée · heure de ' + esc(f.b.ville) + '</li>' : ''}<li class="${ph && ph.i === i ? 'cur' : st.t < now ? 'done' : ''}"><b class="num">${fmtClock(st.t, st.arr ? f.b.tz : f.a.tz)}</b><span>${esc(st.label)}</span></li>`).join('');
 }
 function tripTick() {
+  renderMarks();
   const s = schedule(), box = $('#trip'), v3 = $('#v-3d');
   const ph = s ? phaseAt(Date.now()) : null, show = !!s && ph && ph.key !== 'vol';
   v3.classList.toggle('trip-on', !!show || (window.MV3D && window.MV3D.isAuto && $('#v-3d').classList.contains('airport')));
@@ -1248,7 +1272,7 @@ function clearFlight() {
   stopDemo(); stopGPS();
   Object.assign(S, { seat: '', dep: '', arr: '', depDate: '', depTime: '', flightNo: '', termIn: '', gateIn: '', gateAuto: false, delay: 0, track: [], trackKey: '', pos: null, hist: [] });
   ['dep', 'arr', 'depDate', 'depTime', 'flightNo', 'termIn', 'gateIn', 'trackKey'].forEach(k => LS.set(k, ''));
-  LS.set('gateAuto', false); LS.set('delay', 0); LS.set('track', []); LS.set('live', null); LS.set('liveTry', 0); LS.set('landedAt', null); S.wasFlying = false;
+  LS.set('gateAuto', false); LS.set('delay', 0); LS.set('track', []); LS.set('live', null); LS.set('liveTry', 0); LS.set('landedAt', null); LS.set('takeoffAt', null); S.wasFlying = false;
   LIVE.last = null; LIVE.err = ''; LIVE.lastNews = null;
   ['#depIn', '#arrIn', '#depDate', '#depTime', '#flightNo', '#termIn', '#gateIn'].forEach(id => { const el = $(id); el.value = ''; el.classList.remove('auto', 'flash'); });
   $('#seatmap').querySelectorAll('.seat').forEach(x => x.setAttribute('aria-pressed', 'false'));
@@ -1300,8 +1324,12 @@ window.addEventListener('offline', renderLive);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) liveTick(); });
 setInterval(() => { liveTick(); renderLive(); }, 30000);
 renderLive(); setTimeout(liveTick, 2500);
-const setDelay = d => { S.delay = Math.max(0, (S.delay || 0) + d); LS.set('delay', S.delay); onConfig(); tripTick(); };
-$('#delayPlus').onclick = () => setDelay(15); $('#delayMinus').onclick = () => setDelay(-15);
+const setDelay = d => {
+  const to = takeoffMark();
+  if (to) LS.set('takeoffAt', { k: to.k, t: to.t + d * 60000 }); else { S.delay = Math.max(0, (S.delay || 0) + d); LS.set('delay', S.delay); }
+  schedMemo.k = null; onConfig(); tripTick();
+};
+$('#delayPlus').onclick = () => setDelay(5); $('#delayMinus').onclick = () => setDelay(-5);
 setInterval(() => { tripTick(); estTick(); renderRoute(); }, 1000);
 { const l = LS.get('cities', null); if (Array.isArray(l) && l.length > 1000) setCities(l); }
 setTimeout(() => loadCities(), 2500); window.addEventListener('online', () => loadCities());

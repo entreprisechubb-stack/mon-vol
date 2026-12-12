@@ -47,6 +47,11 @@ Il faut une adresse en https pour que le téléphone accepte le GPS et le mode h
 ## L'arrivée en 3D
 Après le vol, la 3D continue toute seule : l'approche (vue Dehors ou Hublot), le toucher des roues avec un petit nuage de fumée, le freinage, le roulage jusqu'à la porte, le débarquement dans la cabine (les rangs de devant sortent d'abord), la salle des bagages avec ta valise qui arrive sur le tapis, la sortie et le taxi. Avec le GPS, l'heure du vrai atterrissage est repérée toute seule.
 
+## Recaler sur le vrai décollage et le vrai atterrissage
+- Avec le GPS (« Embarquer et suivre mon vol »), tout est automatique : l'avion 3D attend au bout de la piste et décolle quand le vrai avion accélère ; le vrai atterrissage est repéré tout seul.
+- Sans GPS (position estimée) : touche **✈️ Je décolle maintenant** quand tu sens l'avion décoller, puis **🛬 J'ai atterri** à l'arrivée. Tout se recale à la minute près (position, villes survolées, heure d'arrivée, débarquement, bagages). Les boutons apparaissent sur la carte et dans la 3D au bon moment, et marchent en mode avion. Un lien « annuler » permet de revenir à l'horaire.
+- Les boutons « −5 min / Retard +5 min » corrigent l'heure plus finement.
+
 ## Dans l'avion
 - Appuie sur « Embarquer et suivre mon vol ».
 - Mets le téléphone près du hublot. Sans internet, le premier calage GPS peut prendre 2 à 5 minutes.
