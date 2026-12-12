@@ -312,7 +312,7 @@ function buildRoute() {
       zones.forEach((z, j) => { const d = j * L / n, s = segs[segs.length - 1]; if (s && s.k === z.k) s.d1 = d; else segs.push(Object.assign({}, z, { d0: d, d1: d })); });
       segs = segs.filter((s, j) => j === 0 || j === segs.length - 1 || s.d1 - s.d0 >= 10);
       const merged = []; segs.forEach(s => { const m = merged[merged.length - 1]; if (m && m.k === s.k) m.d1 = s.d1; else merged.push(s); });
-      merged.slice(1).forEach(s => items.push(s.sea ? { type: 'sea', d: s.d0, nom: s.nom } : { type: 'border', d: s.d0, nom: s.nom, cc: s.cc }));
+      merged.forEach((s, j) => { if (!j) return; items.push(s.sea ? { type: 'sea', d: s.d0, nom: s.nom } : { type: merged[j - 1].sea ? 'coast' : 'border', d: s.d0, nom: s.nom, cc: s.cc }); });
     }
     // les villes près de la route, les plus grandes d'abord, bien espacées
     if (CITIES.list) {
@@ -366,13 +366,14 @@ function renderRoute(force) {
   let nextI = items.findIndex(it => clk && it.d > clk.now + 0.5); if (nextI < 0) nextI = items.length;
   const row = (it, i) => {
     const t = clk && clk.t ? clk.t(it.d) : null, done = i < nextI && clk && clk.now >= 0;
-    const ic = it.type === 'dep' ? '🛫' : it.type === 'arr' ? '🛬' : it.type === 'sea' ? '🌊' : it.type === 'border' ? (flag(it.cc) || '🏳️') : '🏙️';
+    const ic = it.type === 'dep' ? '🛫' : it.type === 'arr' ? '🛬' : it.type === 'sea' ? '🌊' : it.type === 'border' || it.type === 'coast' ? (flag(it.cc) || '🏳️') : '🏙️';
     let nm = '', sub = '';
     if (it.type === 'city') {
       const ax = Math.abs(it.xt), sd = it.xt > 0 ? 1 : -1;
       nm = it.nom;
       sub = (ax <= urbanR(it.pop) ? 'juste en dessous' : 'à ' + (sd > 0 ? 'droite' : 'gauche') + ' · ' + fmtN(ax) + ' km') + (side && ax > 3 && sd === side ? ' · 👀 de ton hublot' : '');
     } else if (it.type === 'border') { nm = 'Frontière → ' + it.nom; }
+    else if (it.type === 'coast') { nm = 'Côte → ' + it.nom; }
     else if (it.type === 'sea') { nm = auDessus(it.nom); }
     else nm = it.nom;
     const cls = done ? 'done' : i === nextI ? 'next' : '';
@@ -386,7 +387,7 @@ function renderRoute(force) {
   $('#routeSrc').textContent = !clk || !clk.t ? 'Mets la date et l’heure du vol pour voir les heures de passage.' : clk.live === 'gps' ? 'Heures calculées avec ta vitesse GPS.' : clk.live ? 'Heures calculées avec la vitesse de l’avion de démo.' : 'Heures prévues d’après l’horaire (la route réelle peut varier un peu).';
   // prochain point dans la vue 3D
   const nx = items[nextI];
-  $('#dNext').textContent = nx && clk && clk.t && clk.now >= 0 ? 'Prochain : ' + (nx.type === 'border' ? nx.nom + ' ' + flag(nx.cc) : nx.type === 'city' ? nx.nom + (Math.abs(nx.xt) > urbanR(nx.pop) ? (nx.xt > 0 ? ' (à droite)' : ' (à gauche)') : '') : nx.nom) + ' · ' + fmtTime(new Date(clk.t(nx.d))) : '';
+  $('#dNext').textContent = nx && clk && clk.t && clk.now >= 0 ? 'Prochain : ' + (nx.type === 'border' || nx.type === 'coast' ? nx.nom + ' ' + flag(nx.cc) : nx.type === 'city' ? nx.nom + (Math.abs(nx.xt) > urbanR(nx.pop) ? (nx.xt > 0 ? ' (à droite)' : ' (à gauche)') : '') : nx.nom) + ' · ' + fmtTime(new Date(clk.t(nx.d))) : '';
 }
 // alertes : nouveau pays, nouvelle mer, grande ville survolée
 const ZONE = { cur: null, cand: null, n: 0, city: '', cityT: 0 };
@@ -396,7 +397,7 @@ function zoneAlerts(p, w) {
   if (z && z !== ZONE.cur) {
     if (ZONE.cand === z) ZONE.n++; else { ZONE.cand = z; ZONE.n = 1; }
     if (ZONE.n >= 2 || !ZONE.cur) {
-      if (ZONE.cur && flying && !WORLD.failed) { toast(w.f ? 'Frontière franchie → ' + w.f.nom + ' ' + flag(w.f.cc) : 'Tu survoles maintenant ' + w.sea); try { navigator.vibrate && navigator.vibrate([120, 80, 120]); } catch (e) { } }
+      if (ZONE.cur && flying && !WORLD.failed) { toast(w.f ? (ZONE.cur[0] === 's' ? 'Tu retrouves la terre : ' : 'Frontière franchie → ') + w.f.nom + ' ' + flag(w.f.cc) : 'Tu survoles maintenant ' + w.sea); try { navigator.vibrate && navigator.vibrate([120, 80, 120]); } catch (e) { } }
       ZONE.cur = z; ZONE.cand = null; ZONE.n = 0;
     }
   }
