@@ -1,5 +1,5 @@
 /* Mon Vol — garde l'appli, la carte et la 3D sur le téléphone pour le mode avion */
-const CACHE = 'monvol-v9', TILES = 'monvol-tiles';
+const CACHE = 'monvol-v10', TILES = 'monvol-tiles';
 const LOCAL = ['./', 'index.html', 'app.css', 'app.js', 'data.js', 'scene3d.js', 'people3d.js', 'airport3d.js', 'd3-geo.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png'];
 const REMOTE = [
   'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
@@ -7,7 +7,7 @@ const REMOTE = [
   'https://cdn.jsdelivr.net/npm/echarts@4.9.0/map/js/world.js',
   'https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap'
 ];
-const LIVE = /adsb\.lol|airplanes\.live|opensky-network\.org|tile\.openstreetmap\.org/;
+const LIVE = /adsb\.lol|airplanes\.live|opensky-network\.org|tile\.openstreetmap\.org|api\.market|rapidapi\.com/;   // jamais en cache : toujours la dernière info
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {

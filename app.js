@@ -487,8 +487,105 @@ function tripTick() {
   $('#tripCount').textContent = left > 0 ? 'Départ dans ' + fmtDur(left / 3600e3) + ' (' + fmtClock(s.D, tz) + ')' : 'Parti à ' + fmtClock(s.D, tz);
   if (S.tab === 'vol') renderTimeline(s);
   box.dataset.delay = s.delay;
-  $('#delayInfo').textContent = s.delay ? 'Retard : ' + s.delay + ' min' : '';
+  const lb = liveBadge(), di = $('#delayInfo');
+  di.textContent = lb ? lb.text : s.delay ? 'Retard : ' + s.delay + ' min' : ''; di.className = lb ? lb.cls : '';
 }
+
+/* ---------- retard ou à l'heure ? (AeroDataBox, clé gratuite, toutes les 15 min au terminal) ---------- */
+const LIVE = { busy: false, err: '', last: LS.get('live', null) };
+const LIVE_EVERY = 15 * 60000;
+const LIVE_DONE = ['Departed', 'EnRoute', 'Approaching', 'Arrived', 'Canceled', 'Diverted'];
+const STATUS_FR = { Expected: 'Prévu', CheckIn: 'Enregistrement ouvert', Boarding: 'Embarquement en cours', GateClosed: 'Porte fermée', Departed: 'Parti', Delayed: 'Retardé', EnRoute: 'En vol', Approaching: 'En approche', Arrived: 'Arrivé', Canceled: 'Annulé', CanceledUncertain: 'Peut-être annulé', Diverted: 'Dérouté', Unknown: 'Horaire prévu seulement' };
+const liveMonth = () => new Date().toISOString().slice(0, 7);
+const liveQuota = () => { const q = LS.get('apiCount', null); return q && q.m === liveMonth() ? q : { m: liveMonth(), n: 0 }; };
+const liveMine = L => L && L.fn === (S.flightNo || '').toUpperCase() && L.date === S.depDate;
+function parseApiTime(o) {
+  const s = o && (typeof o === 'string' ? o : o.utc); if (!s) return null;
+  const t = Date.parse(String(s).trim().replace(' ', 'T')); return isFinite(t) ? t : null;
+}
+function liveBadge() {
+  const L = LIVE.last; if (!liveMine(L)) return null;
+  if (L.status === 'Canceled') return { text: 'Vol annulé', cls: 'bad' };
+  if (L.status === 'Diverted') return { text: 'Vol dérouté', cls: 'bad' };
+  if (L.delay >= 5) return { text: 'Retard +' + L.delay + ' min', cls: 'warn' };
+  if (!L.rev && L.status === 'Unknown') return { text: 'Pas d’info en direct', cls: '' };
+  return { text: L.delay <= -5 ? 'En avance' : 'À l’heure', cls: 'ok' };
+}
+function renderLive() {
+  const L = LIVE.last, mine = liveMine(L), key = LS.get('apiKey', ''), f = flight(), tz = f ? f.a.tz : undefined;
+  const b = LIVE.busy ? { text: 'Vérification…', cls: '' } : liveBadge() || { text: key ? 'En attente' : 'Pas de clé', cls: '' };
+  $('#liveBadge').textContent = b.text; $('#liveBadge').className = 'lbadge ' + b.cls;
+  let msg;
+  if (mine) {
+    msg = [STATUS_FR[L.status] || L.status,
+      L.rev && L.delay ? 'nouveau départ ' + fmtClock(L.rev, tz) + ' au lieu de ' + fmtClock(L.sched, tz) : L.sched ? 'départ ' + fmtClock(L.rev || L.sched, tz) : '',
+      L.term ? 'terminal ' + L.term : '', L.gate ? 'porte ' + L.gate : ''].filter(Boolean).join(' · ');
+    msg += '. Vérifié à ' + fmtTime(new Date(L.at)) + (L.delay >= 5 ? ' : ton parcours à l’aéroport est décalé tout seul.' : '.');
+    if (L.other) msg = 'Attention : ce vol part de ' + L.other + ', pas de ' + S.dep + '. Vérifie ton trajet. ' + msg;
+  } else if (!key) msg = 'Ajoute ta clé API gratuite (en dessous) : au terminal, l’appli vérifiera toute seule toutes les 15 min si ton vol a du retard.';
+  else if (!S.flightNo || !S.depDate) msg = 'Entre la date et le numéro de vol pour suivre les retards.';
+  else msg = 'Je vérifierai ton vol toutes les 15 min, de 4 h avant le départ jusqu’au décollage (quand l’appli est ouverte).';
+  if (LIVE.err) msg = LIVE.err + (mine ? ' Dernière info : ' + msg : '');
+  if (mine && !navigator.onLine) msg += ' (Pas d’internet : dernière info gardée.)';
+  $('#liveMsg').textContent = msg;
+  $('#liveQuota').textContent = key ? liveQuota().n + ' vérification' + (liveQuota().n > 1 ? 's' : '') + ' ce mois-ci · ~200 gratuites' : '';
+  $('#liveBtn').disabled = LIVE.busy;
+}
+async function liveCheck(manual) {
+  const key = LS.get('apiKey', '').trim(), prov = LS.get('apiProv', 'market'), fnRaw = (S.flightNo || '').toUpperCase();
+  const say = m => { LIVE.err = m; renderLive(); if (manual) toast(m); };
+  if (!key) { $('#liveSet').open = true; return say('Colle d’abord ta clé API gratuite.'); }
+  if (!fnRaw || !S.depDate) return say('Entre la date et le numéro de vol.');
+  if (!navigator.onLine) return say('Pas d’internet pour l’instant.');
+  if (LIVE.busy) return;
+  LIVE.busy = true; LS.set('liveTry', Date.now()); renderLive();
+  const fn = encodeURIComponent(fnRaw.replace(/\s+/g, '')), d = S.depDate;
+  const url = prov === 'rapid' ? `https://aerodatabox.p.rapidapi.com/flights/number/${fn}/${d}` : `https://prod.api.market/api/v1/aedbx/aerodatabox/flights/number/${fn}/${d}`;
+  const headers = prov === 'rapid' ? { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' } : { 'x-api-market-key': key, Accept: 'application/json' };
+  try {
+    const r = await fetch(url, { headers, cache: 'no-store' });
+    const txt = r.status === 204 ? '' : await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : null; } catch (e) { }
+    if (r.ok) { const q = liveQuota(); q.n++; LS.set('apiCount', q); }
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 || (r.status === 400 && /key/i.test(txt)) ? 'Clé refusée : vérifie qu’elle est bien copiée et que tu as pris l’offre gratuite AeroDataBox.' : r.status === 429 ? 'Trop de demandes, ou quota gratuit du mois épuisé.' : r.status === 404 || r.status === 400 ? 'Vol introuvable ce jour-là : vérifie le numéro et la date.' : 'Le service ne répond pas (' + r.status + '). Je réessaierai.');
+    const list = Array.isArray(j) ? j : j && Array.isArray(j.items) ? j.items : j && j.departure ? [j] : [];
+    if (!list.length) throw new Error('Vol introuvable ce jour-là : vérifie le numéro et la date.');
+    const iata = x => x && x.departure && x.departure.airport && x.departure.airport.iata;
+    const locOf = dp => (dp.scheduledTime && dp.scheduledTime.local) || dp.scheduledTimeLocal || '';
+    const pick = list.find(x => iata(x) === S.dep && locOf(x.departure).slice(0, 10) === d) || list.find(x => iata(x) === S.dep) || list[0];
+    const dp = pick.departure || {};
+    const sched = parseApiTime(dp.scheduledTime) || parseApiTime(dp.scheduledTimeUtc);
+    const rev = parseApiTime(dp.revisedTime) || parseApiTime(dp.predictedTime) || parseApiTime(dp.actualTimeUtc);
+    const delay = sched && rev ? Math.round((rev - sched) / 60000) : 0;
+    const other = iata(pick) && iata(pick) !== S.dep ? iata(pick) : '';
+    LIVE.last = { at: Date.now(), fn: fnRaw, date: d, status: pick.status || 'Unknown', sched, rev, delay, gate: (dp.gate || '').toUpperCase(), term: dp.terminal || '', other };
+    LS.set('live', LIVE.last); LIVE.err = '';
+    // on recale tout le parcours sur les vraies infos
+    if (!other) {
+      let changed = false; const loc = locOf(dp);
+      if (/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d/.test(loc)) {
+        const nd = loc.slice(0, 10), nt = loc.slice(11, 16);
+        if (nd !== S.depDate || nt !== S.depTime) { S.depDate = nd; S.depTime = nt; LS.set('depDate', nd); LS.set('depTime', nt); $('#depDate').value = nd; $('#depTime').value = nt; LIVE.last.date = nd; LS.set('live', LIVE.last); changed = true; }
+      }
+      const dl = LIVE.last.status === 'Canceled' ? (S.delay || 0) : Math.max(0, delay);
+      if (dl !== (S.delay || 0)) { S.delay = dl; LS.set('delay', dl); changed = true; }
+      if (LIVE.last.gate && LIVE.last.gate.slice(0, 5) !== S.gateIn) { S.gateIn = LIVE.last.gate.slice(0, 5); LS.set('gateIn', S.gateIn); $('#gateIn').value = S.gateIn; changed = true; }
+      if (changed) onConfig();
+    }
+    if (manual) { const b = liveBadge(); toast(b ? b.text : 'Vol trouvé'); }
+  } catch (e) {
+    LIVE.err = e && e.name === 'TypeError' ? 'Pas de réponse du service (internet coupé ?). Je réessaierai.' : (e.message || 'Erreur');
+    if (manual) toast(LIVE.err);
+  } finally { LIVE.busy = false; renderLive(); tripTick(); }
+}
+function liveDue() {
+  if (!LS.get('apiKey', '') || !S.flightNo || !S.depDate || !navigator.onLine || document.hidden) return false;
+  const s = schedule(); if (!s) return false;
+  const now = Date.now(); if (now < s.D - 4 * 3600e3 || now > s.D + 30 * 60000) return false;
+  if (now - LS.get('liveTry', 0) < LIVE_EVERY) return false;
+  const L = LIVE.last; if (liveMine(L) && LIVE_DONE.includes(L.status)) return false;
+  return true;
+}
+const liveTick = () => { if (liveDue()) liveCheck(false); };
 
 /* ---------- chiffres du vol ---------- */
 function setT(id, v, sub) { $('#' + id).innerHTML = v; if (sub !== undefined) $('#' + id + '2').innerHTML = sub || '&nbsp;'; }
@@ -895,6 +992,16 @@ $('#randBtn').onclick = () => {
   const el = $(id); el.value = S[k] || '';
   el.addEventListener('change', () => { S[k] = el.value.trim(); if (k === 'flightNo' || k === 'gateIn') S[k] = S[k].toUpperCase(); if (k === 'depDate' || k === 'depTime') { S.delay = 0; LS.set('delay', 0); } LS.set(k, S[k]); onConfig(); tripTick(); });
 });
+$('#apiKey').value = LS.get('apiKey', ''); $('#apiProv').value = LS.get('apiProv', 'market');
+$('#apiKey').addEventListener('change', e => { LS.set('apiKey', e.target.value.trim()); LIVE.err = ''; LS.set('liveTry', 0); renderLive(); if (e.target.value.trim()) liveCheck(true); });
+$('#apiProv').addEventListener('change', e => { LS.set('apiProv', e.target.value); LIVE.err = ''; renderLive(); });
+$('#liveBtn').onclick = () => liveCheck(true);
+['#depDate', '#depTime', '#flightNo'].forEach(id => $(id).addEventListener('change', () => { LIVE.err = ''; LS.set('liveTry', 0); renderLive(); }));
+window.addEventListener('online', () => { renderLive(); liveTick(); });
+window.addEventListener('offline', renderLive);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) liveTick(); });
+setInterval(() => { liveTick(); renderLive(); }, 30000);
+renderLive(); setTimeout(liveTick, 2500);
 const setDelay = d => { S.delay = Math.max(0, (S.delay || 0) + d); LS.set('delay', S.delay); onConfig(); tripTick(); };
 $('#delayPlus').onclick = () => setDelay(15); $('#delayMinus').onclick = () => setDelay(-15);
 setInterval(() => { tripTick(); estTick(); }, 1000);

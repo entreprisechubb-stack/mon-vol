@@ -33,6 +33,11 @@ Il faut une adresse en https pour que le téléphone accepte le GPS et le mode h
 3. Étape 2 : touche « Télécharger » pour garder la carte satellite de ton trajet (environ 10 à 20 Mo).
 4. Appuie sur « Tester » pour le GPS et accepte la localisation.
 
+## Retard ou à l'heure ? (clé API gratuite)
+1. Crée un compte gratuit sur api.market (ou RapidAPI), cherche **AeroDataBox** et prends l'offre gratuite **Basic** (environ 200 vérifications par mois).
+2. Dans l'appli, onglet Mon vol, ouvre « Ta clé API gratuite » et colle ta clé. Elle reste seulement sur ton téléphone, jamais sur GitHub.
+3. Mets la date et le numéro de vol. De 4 h avant le départ jusqu'au décollage, l'appli vérifie toute seule toutes les 15 minutes (seulement quand elle est ouverte) : « À l'heure » ou « Retard +35 min », le terminal et la porte. En cas de retard, ton parcours à l'aéroport se décale tout seul. Dans l'avion, elle garde la dernière info.
+
 ## Dans l'avion
 - Appuie sur « Embarquer et suivre mon vol ».
 - Mets le téléphone près du hublot. Sans internet, le premier calage GPS peut prendre 2 à 5 minutes.
