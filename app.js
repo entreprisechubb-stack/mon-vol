@@ -534,7 +534,7 @@ function renderLive() {
   $('#liveBtn').disabled = LIVE.busy;
 }
 async function liveCheck(manual) {
-  const key = LS.get('apiKey', '').trim(), prov = LS.get('apiProv', 'market'), fnRaw = (S.flightNo || '').toUpperCase();
+  const key = LS.get('apiKey', '').trim(), prov = LS.get('apiProv', 'rapid'), fnRaw = (S.flightNo || '').toUpperCase();
   const say = m => { LIVE.err = m; renderLive(); if (manual) toast(m); };
   if (!key) { $('#liveSet').open = true; return say('Colle d’abord ta clé API gratuite.'); }
   if (!fnRaw || !S.depDate) return say('Entre la date et le numéro de vol.');
@@ -1017,7 +1017,7 @@ $('#randBtn').onclick = () => {
     LS.set(k, S[k]); onConfig(); tripTick();
   });
 });
-$('#apiKey').value = LS.get('apiKey', ''); $('#apiProv').value = LS.get('apiProv', 'market');
+$('#apiKey').value = LS.get('apiKey', ''); $('#apiProv').value = LS.get('apiProv', 'rapid');
 $('#apiKey').addEventListener('change', e => { LS.set('apiKey', e.target.value.trim()); LIVE.err = ''; LS.set('liveTry', 0); renderLive(); if (e.target.value.trim()) liveCheck(true); });
 $('#apiProv').addEventListener('change', e => { LS.set('apiProv', e.target.value); LIVE.err = ''; renderLive(); });
 $('#liveBtn').onclick = () => liveCheck(true);

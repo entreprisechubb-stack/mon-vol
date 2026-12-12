@@ -34,7 +34,7 @@ Il faut une adresse en https pour que le téléphone accepte le GPS et le mode h
 4. Appuie sur « Tester » pour le GPS et accepte la localisation.
 
 ## Retard ou à l'heure ? (clé API gratuite)
-1. Crée un compte gratuit sur api.market (ou RapidAPI), cherche **AeroDataBox** et prends l'offre gratuite **Basic** (environ 200 vérifications par mois).
+1. Crée un compte gratuit sur RapidAPI, abonne-toi à **AeroDataBox**, offre **Basic à 0 $** (400 unités par mois, environ 200 vérifications, sans dépassement payant).
 2. Dans l'appli, onglet Mon vol, ouvre « Ta clé API gratuite » et colle ta clé. Elle reste seulement sur ton téléphone, jamais sur GitHub.
 3. Mets la date et le numéro de vol. De 4 h avant le départ jusqu'au décollage, l'appli vérifie toute seule toutes les 15 minutes (seulement quand elle est ouverte) : « À l'heure » ou « Retard +35 min », le terminal et la porte. Le terminal et la porte s'écrivent tout seuls dès qu'ils sont annoncés (avec une alerte, et aussi si la porte change). En cas de retard, ton parcours à l'aéroport se décale tout seul. Dans l'avion, elle garde la dernière info.
 

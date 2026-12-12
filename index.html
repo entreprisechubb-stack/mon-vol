@@ -69,15 +69,16 @@
           <div class="live-head"><b>Retard ou à l’heure ?</b><span class="lbadge" id="liveBadge">—</span></div>
           <p id="liveMsg"></p>
           <div class="live-row"><button class="btn ghost small" id="liveBtn">Vérifier maintenant</button><small id="liveQuota"></small></div>
+          <small class="live-src">Données : <a href="https://aerodatabox.com" target="_blank" rel="noopener">AeroDataBox</a></small>
           <details id="liveSet">
             <summary>Ta clé API gratuite</summary>
             <ol class="live-steps">
-              <li>Crée un compte gratuit sur <a href="https://api.market" target="_blank" rel="noopener">api.market</a> (ou RapidAPI).</li>
-              <li>Cherche <b>AeroDataBox</b> et prends l’offre gratuite <b>Basic</b>.</li>
-              <li>Copie ta clé et colle-la ici.</li>
+              <li>Crée un compte gratuit sur <a href="https://rapidapi.com/aedbx-aedbx/api/aerodatabox/pricing" target="_blank" rel="noopener">RapidAPI</a>.</li>
+              <li>Abonne-toi à <b>AeroDataBox</b>, offre <b>Basic à 0 $</b> (400 unités par mois, sans dépassement payant).</li>
+              <li>Copie ta clé (« X-RapidAPI-Key ») et colle-la ici.</li>
             </ol>
             <div class="when">
-              <div class="field"><label for="apiProv">Service</label><select class="txt" id="apiProv"><option value="market">API.market</option><option value="rapid">RapidAPI</option></select></div>
+              <div class="field"><label for="apiProv">Service</label><select class="txt" id="apiProv"><option value="rapid">RapidAPI</option><option value="market">API.market</option></select></div>
               <div class="field"><label for="apiKey">Clé API</label><input class="txt" id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Colle ta clé ici"></div>
             </div>
             <small class="mute">La clé reste seulement sur ce téléphone : elle n’est jamais envoyée sur GitHub. L’appli vérifie toutes les 15 min, de 4 h avant le départ jusqu’au décollage, et seulement quand elle est ouverte.</small>
