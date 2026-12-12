@@ -157,12 +157,12 @@ function countryAt(lat, lon) {
 function oceanName(la, lo) {
   const box = (a, b, c, d) => la >= a && la <= b && lo >= c && lo <= d;
   if (box(40.5, 47, 27.5, 42)) return 'la mer Noire';
+  if (box(48.5, 51.2, -5.5, 2)) return 'la Manche';
+  if (box(43.3, 48.5, -10, -1)) return 'le golfe de Gascogne';
   if (box(30, 46, -6, 36.5)) return 'la Méditerranée';
   if (box(36.5, 47.5, 46.5, 55)) return 'la mer Caspienne';
   if (box(53.5, 66, 9.5, 30.5)) return 'la mer Baltique';
-  if (box(48.5, 51.2, -5.5, 2)) return 'la Manche';
   if (box(51, 61.5, -4, 9)) return 'la mer du Nord';
-  if (box(43.3, 48.5, -10, -1)) return 'le golfe de Gascogne';
   if (box(12.3, 30, 32, 44)) return 'la mer Rouge';
   if (box(23.5, 30.5, 47.5, 57)) return 'le golfe Persique';
   if (box(5, 25.5, 55, 76)) return "la mer d'Arabie";
@@ -208,7 +208,7 @@ const FR_NAMES = {
   'St.-Brieuc|FR': 'Saint-Brieuc', 'Brive|FR': 'Brive-la-Gaillarde', 'Liege|BE': 'Liège', 'Gent|BE': 'Gand', 'Brugge|BE': 'Bruges', 'Antwerpen|BE': 'Anvers',
   'Brussels|BE': 'Bruxelles', 'Neuchatel|CH': 'Neuchâtel', 'Delemont|CH': 'Delémont', 'Saint Gallen|CH': 'Saint-Gall', 'Luzern|CH': 'Lucerne', 'Basel|CH': 'Bâle',
   'Bern|CH': 'Berne', 'Zürich|CH': 'Zurich', 'Geneva|CH': 'Genève', 'Biel|CH': 'Bienne', 'Schaffhausen|CH': 'Schaffhouse', 'Solothurn|CH': 'Soleure', 'Glarus|CH': 'Glaris', 'Chur|CH': 'Coire',
-  'Lisbon|PT': 'Lisbonne', 'Seville|ES': 'Séville', 'Zaragoza|ES': 'Saragosse', 'Barcelona|ES': 'Barcelone', 'Valencia|ES': 'Valence (Espagne)', 'Cordoba|ES': 'Cordoue', 'Cadiz|ES': 'Cadix',
+  'Lisbon|PT': 'Lisbonne', 'Santarem|PT': 'Santarém', 'Covilha|PT': 'Covilhã', 'Evora|PT': 'Évora', 'Setubal|PT': 'Setúbal', 'Braganca|PT': 'Bragança', 'Braga|PT': 'Braga', 'Portimao|PT': 'Portimão', 'Aveiro|PT': 'Aveiro', 'Seville|ES': 'Séville', 'Zaragoza|ES': 'Saragosse', 'Barcelona|ES': 'Barcelone', 'Valencia|ES': 'Valence (Espagne)', 'Cordoba|ES': 'Cordoue', 'Cadiz|ES': 'Cadix',
   'Malaga|ES': 'Malaga', 'Cartagena|ES': 'Carthagène', 'Pamplona|ES': 'Pampelune', 'San Sebastian|ES': 'Saint-Sébastien', 'Vitoria|ES': 'Vitoria-Gasteiz', 'La Coruna|ES': 'La Corogne', 'Salamanca|ES': 'Salamanque', 'Segovia|ES': 'Ségovie', 'Valladolid|ES': 'Valladolid', 'Leon|ES': 'León', 'Cuenca|ES': 'Cuenca', 'Tarragona|ES': 'Tarragone', 'Lleida|ES': 'Lérida',
   'London|GB': 'Londres', 'Edinburgh|GB': 'Édimbourg', 'Dover|GB': 'Douvres', 'Cornwall|GB': 'Cornouailles',
   'Munich|DE': 'Munich', 'Cologne|DE': 'Cologne', 'Frankfurt|DE': 'Francfort', 'Hamburg|DE': 'Hambourg', 'Nürnberg|DE': 'Nuremberg', 'Dresden|DE': 'Dresde', 'Mainz|DE': 'Mayence', 'Koblenz|DE': 'Coblence',
@@ -228,11 +228,13 @@ const FR_NAMES = {
   'Bogota|CO': 'Bogota', 'Cape Town|ZA': 'Le Cap', 'Addis Ababa|ET': 'Addis-Abeba', 'Rangoon|MM': 'Rangoun', 'Hanoi|VN': 'Hanoï', 'Ho Chi Minh City|VN': 'Hô Chi Minh-Ville'
 };
 // « de Orléans » → « d’Orléans », « de Le Caire » → « du Caire »
+const auDessus = n => /^les /i.test(n) ? 'Au-dessus des ' + n.slice(4) : /^le /i.test(n) ? 'Au-dessus du ' + n.slice(3) : 'Au-dessus de ' + n;
 const deFr = n => /^Les /.test(n) ? 'des ' + n.slice(4) : /^Le /.test(n) ? 'du ' + n.slice(3) : /^[AEIOUYÉÈÊÎÔÂ]/i.test(n) ? 'd’' + n : 'de ' + n;
 const DIR_FR = { N: 'au nord', NE: 'au nord-est', E: 'à l’est', SE: 'au sud-est', S: 'au sud', SO: 'au sud-ouest', O: 'à l’ouest', NO: 'au nord-ouest' };
 const flag = cc => cc && /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map(ch => 0x1F1A5 + ch.charCodeAt(0))) : '';
 const CITIES = { list: null, grid: null, loading: false, tried: 0 };
 function setCities(list) {
+  list.forEach(c => { const fr = FR_NAMES[c[0] + '|' + c[4]]; if (fr) c[0] = fr; });   // noms français, même pour une liste déjà enregistrée
   const g = new Map();
   list.forEach((c, i) => { const k = (Math.floor(c[1]) + 90) * 400 + (Math.floor(c[2]) + 180); if (!g.has(k)) g.set(k, []); g.get(k).push(i); });
   CITIES.list = list; CITIES.grid = g; ROUTE.key = '';
@@ -371,7 +373,7 @@ function renderRoute(force) {
       nm = it.nom;
       sub = (ax <= urbanR(it.pop) ? 'juste en dessous' : 'à ' + (sd > 0 ? 'droite' : 'gauche') + ' · ' + fmtN(ax) + ' km') + (side && ax > 3 && sd === side ? ' · 👀 de ton hublot' : '');
     } else if (it.type === 'border') { nm = 'Frontière → ' + it.nom; }
-    else if (it.type === 'sea') { nm = 'Au-dessus de ' + it.nom; }
+    else if (it.type === 'sea') { nm = auDessus(it.nom); }
     else nm = it.nom;
     const cls = done ? 'done' : i === nextI ? 'next' : '';
     const when = t ? fmtTime(new Date(t)) : '—';
