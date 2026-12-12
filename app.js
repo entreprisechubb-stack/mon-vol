@@ -435,16 +435,41 @@ function zonedToUtc(date, time, tz) {
 const gateOf = () => S.gateIn || ('B' + (1 + Math.abs([...(S.flightNo || S.arr || 'MV')].reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % 20));
 const STEPS_LONG = [['arrivee', -180, 'Arrivée à l’aéroport'], ['enregistrement', -170, 'Enregistrement'], ['securite', -135, 'Contrôle de sécurité'], ['repas', -120, 'Pause repas'], ['porte', -90, 'Attente à la porte'], ['embarquement', -40, 'Embarquement'], ['cabine', -26, 'Installation à bord'], ['roulage', -15, 'Repoussage et roulage'], ['decollage', 0, 'Décollage'], ['vol', 3, 'En vol']];
 const STEPS_SHORT = [['arrivee', -120, 'Arrivée à l’aéroport'], ['enregistrement', -110, 'Enregistrement'], ['securite', -80, 'Contrôle de sécurité'], ['repas', -65, 'Pause repas'], ['porte', -45, 'Attente à la porte'], ['embarquement', -30, 'Embarquement'], ['cabine', -18, 'Installation à bord'], ['roulage', -12, 'Repoussage et roulage'], ['decollage', 0, 'Décollage'], ['vol', 3, 'En vol']];
+// l'arrivée : secondes par rapport au toucher des roues
+const ARR_STEPS = [['approche', -150, 'Approche finale'], ['atterrissage', 0, 'Atterrissage'], ['roulage_arr', 60, 'Roulage jusqu’à la porte'], ['debarquement', 330, 'Débarquement'], ['bagages', 870, 'Récupération des bagages'], ['sortie', 1350, 'Sortie de l’aéroport'], ['fin', 1560, 'Arrivé !']];
+const landKey = () => [S.dep, S.arr, S.depDate].join('|');
+// heure du toucher des roues : détecté par le GPS, sinon estimé (GPS en vol), sinon d'après l'horaire
+function landingTime(D) {
+  const f = flight(); if (!f) return null;
+  const ld = LS.get('landedAt', null); if (ld && ld.k === landKey()) return ld.t;
+  const p = S.pos;
+  if (S.src === 'gps' && p && (p.spd || 0) > 60) { const rem = hav(p.lat, p.lon, f.b.lat, f.b.lon); return Date.now() + rem / (Math.min(p.spd, 240) / 1000) * 1.08 * 1000 + 30000; }
+  return D + flightProfile(f.km).T * 1000;
+}
+function detectLanding(p) {
+  const f = flight(); if (!f || p.src !== 'gps') return;
+  if ((p.spd || 0) > 90) S.wasFlying = true;
+  const ld = LS.get('landedAt', null); if (ld && ld.k === landKey()) return;
+  if (S.wasFlying && (p.spd || 0) < 45 && hav(p.lat, p.lon, f.b.lat, f.b.lon) < 12) {
+    LS.set('landedAt', { k: landKey(), t: Date.now() - 18000 }); schedMemo.k = null;
+    toast('Bienvenue à ' + f.b.ville + ' ! L’avion a atterri.');
+  }
+}
 let schedMemo = { k: null, v: null };
 function schedule() {
   const f = flight(); if (!f || !S.depDate || !S.depTime) return null;
   const k = [S.dep, S.arr, S.depDate, S.depTime, S.delay].join('|');
-  if (schedMemo.k === k) return schedMemo.v;
+  if (schedMemo.k === k) return withArrival(schedMemo.v);
   let D; try { D = zonedToUtc(S.depDate, S.depTime, f.a.tz) + (S.delay || 0) * 60000; } catch (e) { return null; }
   if (!isFinite(D)) return null;
   const steps = (f.km > 3500 ? STEPS_LONG : STEPS_SHORT).map(([key, m, label]) => ({ key, t: D + m * 60000, label }));
-  schedMemo = { k, v: { D, steps, delay: S.delay || 0, long: f.km > 3500 } };
-  return schedMemo.v;
+  schedMemo = { k, v: { D, steps, depSteps: steps, delay: S.delay || 0, long: f.km > 3500 } };
+  return withArrival(schedMemo.v);
+}
+function withArrival(v) {
+  const TL = landingTime(v.D);
+  if (TL && (!v.TL || Math.abs(TL - v.TL) > 3000)) { v.TL = TL; v.steps = v.depSteps.concat(ARR_STEPS.map(([key, sec, label]) => ({ key, t: TL + sec * 1000, label, arr: true }))); }
+  return v;
 }
 function phaseAt(now) {
   const s = schedule(); if (!s) return null;
@@ -592,6 +617,7 @@ function feed(fx) {
   if ((fx.hdg == null || isNaN(fx.hdg)) && prev) fx.hdg = prev.hdg;
   fx.vs = (fx.alt != null && old.alt != null && dt > 0.8) ? (fx.alt - old.alt) / dt : (prev ? prev.vs : 0);
   S.pos = fx;
+  detectLanding(fx);
   if (fx.src === 'gps') {
     const last = S.track[S.track.length - 1];
     if (!last || hav(last[0], last[1], fx.lat, fx.lon) > 1.5 || fx.t - last[3] > 60000) {
@@ -688,7 +714,7 @@ function renderTimeline(s) {
   const f = flight();
   if (!s) { box.innerHTML = '<li class="mute">Entre la date et l’heure de départ pour voir ton parcours, étape par étape.</li>'; return; }
   const now = Date.now(), ph = phaseAt(now);
-  box.innerHTML = s.steps.map((st, i) => `<li class="${ph && ph.i === i ? 'cur' : st.t < now ? 'done' : ''}"><b class="num">${fmtClock(st.t, f.a.tz)}</b><span>${esc(st.label)}</span></li>`).join('');
+  box.innerHTML = s.steps.map((st, i) => `${st.key === 'approche' ? '<li class="sep">À l’arrivée · heure de ' + esc(f.b.ville) + '</li>' : ''}<li class="${ph && ph.i === i ? 'cur' : st.t < now ? 'done' : ''}"><b class="num">${fmtClock(st.t, st.arr ? f.b.tz : f.a.tz)}</b><span>${esc(st.label)}</span></li>`).join('');
 }
 function tripTick() {
   const s = schedule(), box = $('#trip'), v3 = $('#v-3d');
@@ -698,8 +724,9 @@ function tripTick() {
   const f = flight(), tz = f.a.tz, left = s.D - Date.now();
   $('#tripStep').textContent = ph.key === 'avant' ? 'Ton parcours commence à ' + fmtClock(s.steps[0].t, tz) : ph.label;
   $('#tripSub').textContent = (window.MV3D && window.MV3D.sub) || (ph.key === 'avant' ? 'Ton personnage arrivera à l’aéroport à ce moment-là.' : '');
-  $('#tripNext').textContent = ph.next ? 'Ensuite : ' + ph.next.label + ' à ' + fmtClock(ph.next.t, tz) : '';
-  $('#tripCount').textContent = left > 0 ? 'Départ dans ' + fmtDur(left / 3600e3) + ' (' + fmtClock(s.D, tz) + ')' : 'Parti à ' + fmtClock(s.D, tz);
+  $('#tripNext').textContent = ph.next ? 'Ensuite : ' + ph.next.label + ' à ' + fmtClock(ph.next.t, ph.next.arr ? f.b.tz : tz) : '';
+  const toLand = s.TL ? s.TL - Date.now() : 0;
+  $('#tripCount').textContent = left > 0 ? 'Départ dans ' + fmtDur(left / 3600e3) + ' (' + fmtClock(s.D, tz) + ')' : toLand > 0 ? 'Atterrissage dans ' + fmtDur(toLand / 3600e3) + ' (' + fmtClock(s.TL, f.b.tz) + ' à ' + f.b.ville + ')' : s.TL ? 'Atterri à ' + fmtClock(s.TL, f.b.tz) + ' (heure de ' + f.b.ville + ')' : 'Parti à ' + fmtClock(s.D, tz);
   if (S.tab === 'vol') renderTimeline(s);
   box.dataset.delay = s.delay;
   const lb = liveBadge(), di = $('#delayInfo');
@@ -1221,7 +1248,7 @@ function clearFlight() {
   stopDemo(); stopGPS();
   Object.assign(S, { seat: '', dep: '', arr: '', depDate: '', depTime: '', flightNo: '', termIn: '', gateIn: '', gateAuto: false, delay: 0, track: [], trackKey: '', pos: null, hist: [] });
   ['dep', 'arr', 'depDate', 'depTime', 'flightNo', 'termIn', 'gateIn', 'trackKey'].forEach(k => LS.set(k, ''));
-  LS.set('gateAuto', false); LS.set('delay', 0); LS.set('track', []); LS.set('live', null); LS.set('liveTry', 0);
+  LS.set('gateAuto', false); LS.set('delay', 0); LS.set('track', []); LS.set('live', null); LS.set('liveTry', 0); LS.set('landedAt', null); S.wasFlying = false;
   LIVE.last = null; LIVE.err = ''; LIVE.lastNews = null;
   ['#depIn', '#arrIn', '#depDate', '#depTime', '#flightNo', '#termIn', '#gateIn'].forEach(id => { const el = $(id); el.value = ''; el.classList.remove('auto', 'flash'); });
   $('#seatmap').querySelectorAll('.seat').forEach(x => x.setAttribute('aria-pressed', 'false'));

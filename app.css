@@ -261,3 +261,5 @@ select.txt{appearance:none;-webkit-appearance:none;color:var(--ink)}
 .sheet.mini .route{display:none}
 .strip .ov.nx{color:var(--accent2);font-size:13px}
 .strip .ov.nx:empty{display:none}
+#timeline li.sep{display:block;margin-top:10px;padding:4px 0;color:var(--accent2);font-size:13px;font-weight:600;border:0;background:none}
+#timeline li.sep::before{display:none}

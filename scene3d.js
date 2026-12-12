@@ -474,11 +474,23 @@ function applyMode() {
   camera.fov = m === 'window' ? orbit.win.fov : 55; camera.updateProjectionMatrix();
 }
 function sph(o) { return new T.Vector3(o.d * Math.cos(o.ph) * Math.sin(o.th), o.d * Math.sin(o.ph), o.d * Math.cos(o.ph) * Math.cos(o.th)); }
+// débarquement : les rangs de devant sortent d'abord
+function deboardPlan() {
+  const s = st.seat, g = st.geo; if (!s || !g) return { stand: 60, walk: 68, exit: 100 };
+  const fr = Math.max(0, Math.min(1, (s.z - g.zF) / Math.max(1, g.zB - g.zF))), stand = 30 + fr * 230, walk = stand + 7.5;
+  return { stand, walk, exit: walk + Math.max(0, s.z - (g.zF + 0.6)) / 0.8 };
+}
 function placeCamera(res) {
   const m = st.mode;
   if (res) {
     const o = res.follow === 'plane' ? orbit.aplane : orbit.air, tg = res.target, p = sph(o).add(tg);
-    if (res.inside) { p.x = Math.max(-25.4, Math.min(25.4, p.x)); p.y = Math.max(0.4, Math.min(8.6, p.y)); p.z = Math.max(-69.4, Math.min(29.4, p.z)); }
+    if (res.window && st.seat) {
+      const P = window.MVA.planeObj(), w = orbit.win, s = st.seat; P.updateMatrixWorld();
+      const dir = new T.Vector3(s.side * Math.cos(w.pitch) * Math.cos(w.yaw), Math.sin(w.pitch), -Math.cos(w.pitch) * Math.sin(w.yaw));
+      const eye = s.eye.clone(); camera.position.copy(P.localToWorld(eye.clone())); camera.up.copy(new T.Vector3(0, 1, 0).transformDirection(P.matrixWorld)); camera.lookAt(P.localToWorld(eye.add(dir))); return;
+    }
+    if (res.box) { const b = res.box; p.x = Math.max(b[0], Math.min(b[1], p.x)); p.y = Math.max(0.4, Math.min(8.6, p.y)); p.z = Math.max(b[2], Math.min(b[3], p.z)); }
+    else if (res.inside) { p.x = Math.max(-25.4, Math.min(25.4, p.x)); p.y = Math.max(0.4, Math.min(8.6, p.y)); p.z = Math.max(-127.4, Math.min(29.4, p.z)); }
     if (res.inBridge) { p.x = Math.max(26.6, p.x); p.y = Math.max(0.6, Math.min(2.4, p.y)); p.z = Math.max(-51.1, Math.min(-48.9, p.z)); }
     if (res.follow === 'plane') p.y = Math.max(window.MVA.ground() + 2, p.y);
     camera.up.set(0, 1, 0); camera.position.copy(p); camera.lookAt(tg); return;
@@ -542,8 +554,8 @@ function sunLL(date) {
   let lon = (ra / rad / 15 - gmst) * 15; lon = ((lon % 360) + 540) % 360 - 180;
   return [dec / rad, lon];
 }
-function sunLocal(now) {
-  const c = st.cfg, la = c && c.dep ? c.dep.lat : 48.86, lo = c && c.dep ? c.dep.lon : 2.35, [sLa, sLo] = sunLL(now);
+function sunLocal(now, arr) {
+  const c = st.cfg, ap = c && (arr && c.arr ? c.arr : c.dep), la = ap ? ap.lat : 48.86, lo = ap ? ap.lon : 2.35, [sLa, sLo] = sunLL(now);
   const S = latLon(sLa, sLo, 1), U = latLon(la, lo, 1), E = new T.Vector3(-Math.sin(lo * rad), 0, -Math.cos(lo * rad)), N = new T.Vector3().crossVectors(U, E);
   return new T.Vector3(S.dot(E), S.dot(U), -S.dot(N)).normalize();
 }
@@ -583,23 +595,28 @@ function frame(now) {
       else if (gps) { if (!st.rollT) st.rollT = nowMs; const tr = (nowMs - st.rollT) / 1000; if (tr < 180) info = { hold: true, holdTau: tr, forceKey: 'decollage' }; }
       if (info) key = 'decollage';
     } else st.rollT = null;
+    const dplan = deboardPlan();
     if (st.auto && key) {
-      const want = ['cabine'].includes(key) ? 'cabin' : key === 'vol' ? 'ext' : 'airport';
+      const want = key === 'cabine' || (key === 'debarquement' && ph.tau < dplan.exit) ? 'cabin' : ['vol', 'approche', 'atterrissage', 'roulage_arr'].includes(key) ? 'ext' : 'airport';
       if (want !== st.mode) setMode(want, true);
     }
-    const preflight = !!key && key !== 'vol';
-    st.airView = st.mode === 'airport' || (st.mode === 'ext' && preflight);
+    const preflight = !!key && key !== 'vol', planeKey = ['roulage', 'decollage', 'approche', 'atterrissage', 'roulage_arr'].includes(key);
+    st.airView = st.mode === 'airport' || (st.mode === 'ext' && preflight) || (st.mode === 'window' && planeKey);
+    const winAir = st.airView && st.mode === 'window';
+    if (!winAir && cabin && cabin.parent !== plane) { plane.add(cabin); if (window.MVA.ready) window.MVA.setInside(false); }
     if (st.airView) {
       const MVA = window.MVA;
       if (st.mode === 'ext') info = Object.assign({}, info || {}, { followPlane: true });
       if (!MVA.ready) MVA.build(T, { skin, geo: st.geo, skyMat: sky.material, cfg: st.cfg, sunLocal, skyColors, C });
       if (st.airCfg !== st.cfg) { st.airCfg = st.cfg; MVA.setPerso(st.cfg); }
+      info = Object.assign({}, info || {}, { exitTau: dplan.exit });
       const res = MVA.update(dt, nowMs, sch, info); st.air = res; window.MV3D.sub = res.sub;
+      if (winAir) { const P = MVA.planeObj(); if (cabin.parent !== P) { P.add(cabin); MVA.setInside(true); } me.visible = false; cabin.visible = true; res.window = true; }
       if (res.key !== st.lastAirKey) {
         st.lastAirKey = res.key;
-        const AIRCAM = { arrivee: 0.35, enregistrement: 0.9, securite: 0.6, repas: 2.7, porte: -1.25, embarquement: -1.9 };
-        if (AIRCAM[res.key] != null) Object.assign(orbit.air, { th: AIRCAM[res.key], ph: 0.32, d: 5.5 });
-        if (res.follow === 'plane') Object.assign(orbit.aplane, { th: 2.3, ph: 0.22, d: 80 });
+        const AIRCAM = { arrivee: 0.35, enregistrement: 0.9, securite: 0.6, repas: 2.7, porte: -1.25, embarquement: -1.9, debarquement: 1.3, bagages: -1.15, sortie: 1.25, fin: 0.9 };
+        if (AIRCAM[res.key] != null) Object.assign(orbit.air, { th: AIRCAM[res.key], ph: res.key === 'fin' ? 0.22 : 0.32, d: res.key === 'fin' ? 16 : res.key === 'bagages' ? 6.5 : 5.5 });
+        if (res.follow === 'plane') Object.assign(orbit.aplane, res.key === 'approche' ? { th: 2.55, ph: 0.1, d: 90 } : res.key === 'atterrissage' ? { th: 2.2, ph: 0.12, d: 75 } : { th: 2.3, ph: 0.22, d: 80 });
       }
       if (st.mode !== st.lastAirMode) { st.lastAirMode = st.mode; if (st.mode === 'ext') Object.assign(orbit.aplane, { th: 2.3, ph: 0.22, d: 80 });
       }
@@ -614,8 +631,17 @@ function frame(now) {
     // montée à bord : ton personnage arrive dans l'allée et s'assoit
     if (meP && st.seat) {
       const s = st.seat, g2 = st.geo, before = ph && ['avant', 'arrivee', 'enregistrement', 'securite', 'repas', 'porte', 'embarquement'].includes(ph.key);
-      me.visible = st.mode === 'cabin' && !before;
-      let state = 'sit', x = s.x, z = s.z, yaw = 0;
+      const gone = ph && (['bagages', 'sortie', 'fin'].includes(ph.key) || (ph.key === 'debarquement' && ph.tau >= dplan.exit));
+      me.visible = st.mode === 'cabin' && !before && !gone;
+      let state = 'sit', x = s.x, z = s.z, yaw = 0, deb = false;
+      if (ph && ph.key === 'debarquement' && !gone) {
+        const tau = ph.tau, P = dplan; deb = true;
+        if (tau < P.stand) { window.MV3D.sub = tau < 25 ? 'Le signal « ceintures » s’éteint · tout le monde se lève' : 'Attend que les rangs de devant sortent'; if (tau > 25) { state = 'sitPhone'; } }
+        else if (tau < P.stand + 2.5) { state = 'walk'; x = s.x + (s.aisleX - s.x) * (tau - P.stand) / 2.5; yaw = Math.atan2(-(s.aisleX - s.x), 0); window.MV3D.sub = 'Se lève et passe dans l’allée'; }
+        else if (tau < P.walk) { state = 'lift'; x = s.aisleX; window.MV3D.sub = 'Reprend son sac dans le coffre'; }
+        else { state = 'walk'; x = s.aisleX; z = s.z - 0.8 * (tau - P.walk); window.MV3D.sub = 'Avance vers la sortie de l’avion'; }
+        if (meP.bag) meP.bag.visible = tau >= P.stand + 2.5;
+      }
       if (ph && ph.key === 'cabine') {
         const z0 = g2.zF + 0.6, d = s.z - z0, t1 = d / 0.8, lat = Math.abs(s.x - s.aisleX), t2 = t1 + 6, t3 = t2 + lat / 0.6, tau = ph.tau;
         if (tau < t1) { state = 'walk'; x = s.aisleX; z = z0 + 0.8 * tau; yaw = Math.PI; }
@@ -623,20 +649,28 @@ function frame(now) {
         else if (tau < t3) { state = 'walk'; x = s.aisleX + (s.x - s.aisleX) * (tau - t2) / (t3 - t2); z = s.z; yaw = Math.atan2(-(s.x - s.aisleX), 0); }
         if (meP.bag) meP.bag.visible = tau < t1 + 3;
         window.MV3D.sub = tau < t1 ? 'Avance dans l’allée' : tau < t2 ? 'Range son sac dans le coffre' : tau < t3 ? 'Rejoint sa place' : 'Assis à sa place' + (st.cfg.seatLabel ? ' ' + st.cfg.seatLabel : '');
-      } else if (meP.bag) meP.bag.visible = false;
+      } else if (meP.bag && !deb) meP.bag.visible = false;
       // petits gestes une fois assis
       let item = null;
-      if (state === 'sit' && !before) { const c = (nowMs / 1000) % 50; if (c < 12) { state = 'sitPhone'; item = 'phone'; } else if (c > 22 && c < 25) state = 'sitStretch'; else if (c > 33 && c < 38) yaw = -s.side * 0.35; }
+      if (state === 'sitPhone') item = 'phone';
+      if (state === 'sit' && !before && !deb) { const c = (nowMs / 1000) % 50; if (c < 12) { state = 'sitPhone'; item = 'phone'; } else if (c > 22 && c < 25) state = 'sitStretch'; else if (c > 33 && c < 38) yaw = -s.side * 0.35; }
       if (meP.itemKind !== item) { window.MVP.hold(meP, item); meP.itemKind = item; }
       me.position.set(x, g2.yF, z); me.rotation.y = yaw; meP.state = state; meP.speed = 0.8; meP.update(dt);
       // les autres passagers montent au fur et à mesure
       const k2 = ph ? ph.key : null;
-      const frac = !ph ? 1 : ['avant', 'arrivee', 'enregistrement', 'securite', 'repas', 'porte'].includes(k2) ? 0 : k2 === 'embarquement' ? Math.min(0.85, 0.85 * ph.tau / Math.max(1, ph.dur - 60)) : k2 === 'cabine' ? Math.min(1, 0.85 + 0.15 * ph.tau / Math.max(1, ph.dur * 0.6)) : 1;
+      const frac = !ph ? 1 : ['avant', 'arrivee', 'enregistrement', 'securite', 'repas', 'porte', 'bagages', 'sortie', 'fin'].includes(k2) ? 0 : k2 === 'embarquement' ? Math.min(0.85, 0.85 * ph.tau / Math.max(1, ph.dur - 60)) : k2 === 'cabine' ? Math.min(1, 0.85 + 0.15 * ph.tau / Math.max(1, ph.dur * 0.6)) : k2 === 'debarquement' ? Math.max(0, Math.min(1, 1 - (ph.tau - 30) / 270)) : 1;
       const nOn = Math.round(frac * st.paxChunks.length);
       st.paxChunks.forEach((m, i) => { m.visible = i < nOn; });
       const boarding = frac > 0 && frac < 1 && st.mode === 'cabin';
+      const leaving = k2 === 'debarquement';
       st.boarders.forEach(b => {
         b.p.root.visible = boarding; if (!boarding) return;
+        if (leaving) {   // les passagers avancent vers la porte avant
+          const z0 = g2.zF + 0.6, L = Math.max(2, b.row - z0), u = ((nowMs / 1000 + b.off) % (L / 0.8 + 2));
+          b.p.root.visible = u < L / 0.8; b.p.root.position.set(b.aisle, g2.yF, b.row - u * 0.8); b.p.root.rotation.y = 0; b.p.state = 'walk'; b.p.speed = 0.8; b.p.update(dt);
+          if (u > L / 0.8 + 1.8) b.row = st.geo.rowsZ[Math.floor(Math.random() * st.geo.rowsZ.length)];
+          return;
+        }
         const z0 = g2.zF + 0.6, L = Math.max(2, b.row - z0), dur = L / 0.8 + 5, u = ((nowMs / 1000 + b.off) % dur);
         if (u < L / 0.8) { b.p.root.position.set(b.aisle, g2.yF, z0 + u * 0.8); b.p.root.rotation.y = Math.PI; b.p.state = 'walk'; }
         else { b.p.root.position.set(b.aisle, g2.yF, b.row); b.p.state = u < L / 0.8 + 3.5 ? 'lift' : 'idle'; if (u > dur - 0.3) b.row = st.geo.rowsZ[Math.floor(Math.random() * st.geo.rowsZ.length)]; }
@@ -644,6 +678,7 @@ function frame(now) {
       });
       if (st.mode === 'cabin' && ph && frac === 0) window.MV3D.sub = 'L’avion attend ses passagers · l’équipage prépare la cabine';
       else if (st.mode === 'cabin' && ph && k2 === 'embarquement') window.MV3D.sub = 'Les passagers embarquent · ' + Math.round(frac * 100) + ' % à bord';
+      else if (st.mode === 'cabin' && ph && ['approche', 'atterrissage', 'roulage_arr'].includes(k2)) window.MV3D.sub = k2 === 'approche' ? 'Ceintures attachées · l’avion descend vers la piste' : k2 === 'atterrissage' ? 'Atterrissage · l’avion freine' : 'L’avion roule jusqu’à la porte';
     }
 
     // position affichée qui glisse en douceur vers la vraie

@@ -44,6 +44,9 @@ Il faut une adresse en https pour que le téléphone accepte le GPS et le mode h
 - Une alerte quand tu passes une frontière ou une mer, et quand tu survoles une grande ville.
 - La liste d'environ 7 300 villes se télécharge toute seule la première fois que tu ouvres l'appli avec internet, puis reste dans le téléphone pour le vol.
 
+## L'arrivée en 3D
+Après le vol, la 3D continue toute seule : l'approche (vue Dehors ou Hublot), le toucher des roues avec un petit nuage de fumée, le freinage, le roulage jusqu'à la porte, le débarquement dans la cabine (les rangs de devant sortent d'abord), la salle des bagages avec ta valise qui arrive sur le tapis, la sortie et le taxi. Avec le GPS, l'heure du vrai atterrissage est repérée toute seule.
+
 ## Dans l'avion
 - Appuie sur « Embarquer et suivre mon vol ».
 - Mets le téléphone près du hublot. Sans internet, le premier calage GPS peut prendre 2 à 5 minutes.
