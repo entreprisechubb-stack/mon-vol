@@ -1149,10 +1149,13 @@ async function downloadTiles() {
 /* ---------- radar en direct (il faut internet) ---------- */
 const radar = { list: [], sel: null, timer: null, at: null, srcIdx: 0, busy: false };
 const readsb = j => (j.ac || j.aircraft || []).filter(a => a.lat != null && a.lon != null).map(a => ({ id: a.hex, cs: (a.flight || '').trim() || a.r || a.hex, type: a.t || '', reg: a.r || '', lat: a.lat, lon: a.lon, ft: a.alt_baro === 'ground' ? 0 : (typeof a.alt_baro === 'number' ? a.alt_baro : a.alt_geom), kt: a.gs, trk: a.track != null ? a.track : (a.true_heading || 0) }));
+// les services radar refusent les sites web : on passe par ton relais Cloudflare (radar-worker.js)
+const RADAR_PROXY = 'https://monvol-radar.entreprisechubb.workers.dev';
+const viaP = u => RADAR_PROXY && !RADAR_PROXY.startsWith('__') ? RADAR_PROXY + '/?u=' + encodeURIComponent(u) : u;
 const SOURCES = [
-  { n: 'adsb.lol', pt: (la, lo, nm) => `https://api.adsb.lol/v2/point/${la}/${lo}/${nm}`, cs: c => `https://api.adsb.lol/v2/callsign/${c}`, parse: readsb },
+  { n: 'adsb.lol', pt: (la, lo, nm) => viaP(`https://api.adsb.lol/v2/point/${la}/${lo}/${nm}`), cs: c => viaP(`https://api.adsb.lol/v2/callsign/${c}`), parse: readsb },
   { n: 'airplanes.live', pt: (la, lo, nm) => `https://api.airplanes.live/v2/point/${la}/${lo}/${nm}`, cs: c => `https://api.airplanes.live/v2/callsign/${c}`, parse: readsb },
-  { n: 'OpenSky', pt: (la, lo) => `https://opensky-network.org/api/states/all?lamin=${(la - 2).toFixed(2)}&lomin=${(lo - 3).toFixed(2)}&lamax=${(la + 2).toFixed(2)}&lomax=${(lo + 3).toFixed(2)}`, cs: null,
+  { n: 'OpenSky', pt: (la, lo) => viaP(`https://opensky-network.org/api/states/all?lamin=${(la - 2).toFixed(2)}&lomin=${(lo - 3).toFixed(2)}&lamax=${(la + 2).toFixed(2)}&lomax=${(lo + 3).toFixed(2)}`), cs: null,
     parse: j => (j.states || []).filter(s => s[5] != null && s[6] != null).map(s => ({ id: s[0], cs: (s[1] || '').trim() || s[0], type: '', reg: s[2] || '', lat: s[6], lon: s[5], ft: s[8] ? 0 : (s[7] != null ? s[7] * 3.281 : null), kt: s[9] != null ? s[9] * 1.944 : null, trk: s[10] || 0 })) }
 ];
 async function getJSON(u) {

@@ -52,6 +52,9 @@ Après le vol, la 3D continue toute seule : l'approche (vue Dehors ou Hublot), l
 - Sans GPS (position estimée) : touche **✈️ Je décolle maintenant** quand tu sens l'avion décoller, puis **🛬 J'ai atterri** à l'arrivée. Tout se recale à la minute près (position, villes survolées, heure d'arrivée, débarquement, bagages). Les boutons apparaissent sur la carte et dans la 3D au bon moment, et marchent en mode avion. Un lien « annuler » permet de revenir à l'horaire.
 - Les boutons « −5 min / Retard +5 min » corrigent l'heure plus finement.
 
+## Radar
+Les services radar gratuits refusent maintenant les sites web. Le radar passe donc par ton petit relais gratuit sur Cloudflare (`monvol-radar.entreprisechubb.workers.dev`, code dans `radar-worker.js`) : il va chercher les avions sur adsb.lol et ne répond qu'au site de Mon Vol. Il faut internet (pas en mode avion).
+
 ## Dans l'avion
 - Appuie sur « Embarquer et suivre mon vol ».
 - Mets le téléphone près du hublot. Sans internet, le premier calage GPS peut prendre 2 à 5 minutes.
