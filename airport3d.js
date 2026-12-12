@@ -230,7 +230,8 @@ function drawGate(x, w, h) {
   const c = A && A.ctx.cfg, s = A && A.sched;
   x.fillStyle = '#0b1622'; x.fillRect(0, 0, w, h);
   x.fillStyle = '#ff6a45'; x.fillRect(0, 0, 220, h);
-  x.fillStyle = '#fff'; x.font = '700 120px "Barlow Condensed", Barlow, sans-serif'; x.textBaseline = 'middle'; x.fillText(c ? c.gate : 'B12', 20, h / 2);
+  x.fillStyle = '#fff'; x.font = '700 120px "Barlow Condensed", Barlow, sans-serif'; x.textBaseline = 'middle'; x.fillText(c ? c.gate : 'B12', 20, c && c.terminal ? h / 2 - 18 : h / 2);
+  if (c && c.terminal) { x.font = '600 40px "Barlow Condensed", Barlow, sans-serif'; x.fillText('Terminal ' + c.terminal, 22, h - 34); }
   x.font = '700 64px "Barlow Condensed", Barlow, sans-serif'; x.fillText(c && c.arr ? c.arr.ville : '', 250, 80);
   x.font = '500 44px Barlow, sans-serif'; x.fillStyle = '#ffc861';
   x.fillText(s ? `${c.flightNo || ''}  ·  ${hhmm(s.D, c.dep.tz)}  ·  ${A.stepKey === 'embarquement' ? 'Embarquement' : myStatus()}` : '', 250, 180);

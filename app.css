@@ -232,3 +232,7 @@ h3.sub{font:600 17px/1.2 Barlow,sans-serif;color:var(--mute);margin:18px 0 8px}
 .live .when{margin-top:8px}
 select.txt{appearance:none;-webkit-appearance:none;color:var(--ink)}
 #delayInfo.ok{color:var(--ok)}#delayInfo.warn{color:var(--warn);font-weight:700}#delayInfo.bad{color:#ff8080;font-weight:700}
+.when .field.full{grid-column:1/-1}
+.txt.auto{border-color:var(--ok);box-shadow:0 0 0 3px rgba(70,211,154,.18)}
+.txt.flash{animation:flashIn 1.6s ease-out 2}
+@keyframes flashIn{0%{background:rgba(70,211,154,.35)}100%{background:var(--panel)}}

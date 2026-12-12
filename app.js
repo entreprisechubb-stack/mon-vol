@@ -54,7 +54,7 @@ const S = {
   layout: LS.get('layout', 'long'), seat: LS.get('seat', '23A'),
   perso: loadPerso(),
   track: LS.get('track', []), trackKey: LS.get('trackKey', ''),
-  depDate: LS.get('depDate', ''), depTime: LS.get('depTime', ''), flightNo: LS.get('flightNo', ''), gateIn: LS.get('gateIn', ''), delay: LS.get('delay', 0),
+  depDate: LS.get('depDate', ''), depTime: LS.get('depTime', ''), flightNo: LS.get('flightNo', ''), gateIn: LS.get('gateIn', ''), termIn: LS.get('termIn', ''), gateAuto: LS.get('gateAuto', false), delay: LS.get('delay', 0),
   pos: null, hist: [], src: 'off', tab: 'vol'
 };
 
@@ -353,7 +353,7 @@ function renderPass() {
   const sc = schedule();
   $('#pDist').textContent = S.depTime ? S.depTime.replace(':', ' h ') : '—';
   $('#pDur').textContent = f ? fmtDur(estHours(f.km)) : '—';
-  $('#pDate').textContent = [S.depDate ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(S.depDate + 'T12:00:00Z')) : new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(new Date()), (S.flightNo || '').toUpperCase(), 'Porte ' + gateOf()].filter(Boolean).join(' · ');
+  $('#pDate').textContent = [S.depDate ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(S.depDate + 'T12:00:00Z')) : new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(new Date()), (S.flightNo || '').toUpperCase(), S.termIn ? 'Terminal ' + S.termIn : '', S.gateIn ? 'Porte ' + S.gateIn : ''].filter(Boolean).join(' · ');
   renderTimeline(sc);
   $('#hdrRoute').textContent = a && b ? `${a.code} → ${b.code} · ${S.seat}` : '';
   $('#sDep').textContent = a ? a.code : '—'; $('#sArr').textContent = b ? b.code : '—';
@@ -364,7 +364,7 @@ function onConfig() {
   renderPass(); updateStats(); fitRoute(); drawMap(); checkTiles();
   if (window.MV3D) window.MV3D.setConfig(cfg());
 }
-const cfg = () => ({ layout: L(), layoutKey: S.layout, seat: S.seat, perso: S.perso, personOpts: personOpts(S.perso), colors: { SKIN, HAIRC, TOPS }, dep: AP[S.dep], arr: AP[S.arr], flightNo: (S.flightNo || '').toUpperCase(), gate: gateOf() });
+const cfg = () => ({ layout: L(), layoutKey: S.layout, seat: S.seat, perso: S.perso, personOpts: personOpts(S.perso), colors: { SKIN, HAIRC, TOPS }, dep: AP[S.dep], arr: AP[S.arr], flightNo: (S.flightNo || '').toUpperCase(), gate: gateOf(), terminal: S.termIn || '' });
 
 /* ---------- position : GPS réel ou démo ---------- */
 function feed(fx) {
@@ -521,6 +521,8 @@ function renderLive() {
       L.rev && L.delay ? 'nouveau départ ' + fmtClock(L.rev, tz) + ' au lieu de ' + fmtClock(L.sched, tz) : L.sched ? 'départ ' + fmtClock(L.rev || L.sched, tz) : '',
       L.term ? 'terminal ' + L.term : '', L.gate ? 'porte ' + L.gate : ''].filter(Boolean).join(' · ');
     msg += '. Vérifié à ' + fmtTime(new Date(L.at)) + (L.delay >= 5 ? ' : ton parcours à l’aéroport est décalé tout seul.' : '.');
+    if (!L.gate && !LIVE_DONE.includes(L.status)) msg += ' Porte pas encore annoncée : elle s’écrira toute seule dès qu’elle sera connue.';
+    if (LIVE.lastNews && Date.now() - LIVE.lastNews.at < 30 * 60000) msg = LIVE.lastNews.msg + ' (à ' + fmtTime(new Date(LIVE.lastNews.at)) + '). ' + msg;
     if (L.other) msg = 'Attention : ce vol part de ' + L.other + ', pas de ' + S.dep + '. Vérifie ton trajet. ' + msg;
   } else if (!key) msg = 'Ajoute ta clé API gratuite (en dessous) : au terminal, l’appli vérifiera toute seule toutes les 15 min si ton vol a du retard.';
   else if (!S.flightNo || !S.depDate) msg = 'Entre la date et le numéro de vol pour suivre les retards.';
@@ -568,14 +570,29 @@ async function liveCheck(manual) {
       }
       const dl = LIVE.last.status === 'Canceled' ? (S.delay || 0) : Math.max(0, delay);
       if (dl !== (S.delay || 0)) { S.delay = dl; LS.set('delay', dl); changed = true; }
-      if (LIVE.last.gate && LIVE.last.gate.slice(0, 5) !== S.gateIn) { S.gateIn = LIVE.last.gate.slice(0, 5); LS.set('gateIn', S.gateIn); $('#gateIn').value = S.gateIn; changed = true; }
+      if (autoFill(LIVE.last.term, LIVE.last.gate)) changed = true;
       if (changed) onConfig();
     }
-    if (manual) { const b = liveBadge(); toast(b ? b.text : 'Vol trouvé'); }
+    if (manual) { const b = liveBadge(), n = LIVE.lastNews && Date.now() - LIVE.lastNews.at < 3000 ? LIVE.lastNews.msg + ' · ' : ''; toast(n + (b ? b.text : 'Vol trouvé')); }
   } catch (e) {
     LIVE.err = e && e.name === 'TypeError' ? 'Pas de réponse du service (internet coupé ?). Je réessaierai.' : (e.message || 'Erreur');
     if (manual) toast(LIVE.err);
   } finally { LIVE.busy = false; renderLive(); tripTick(); }
+}
+// terminal et porte : écrits tout seuls dès qu'ils sont annoncés (ou qu'ils changent)
+function autoFill(term, gate) {
+  term = (term || '').toUpperCase().slice(0, 6); gate = (gate || '').toUpperCase().slice(0, 5);
+  const oldT = S.termIn, oldG = S.gateIn, newT = term && term !== oldT, newG = gate && gate !== oldG;
+  if (!newT && !newG) return false;
+  if (newT) { S.termIn = term; LS.set('termIn', term); }
+  if (newG) { S.gateIn = gate; LS.set('gateIn', gate); }
+  S.gateAuto = true; LS.set('gateAuto', true);
+  [['#termIn', S.termIn, newT], ['#gateIn', S.gateIn, newG]].forEach(([id, v, isNew]) => { const el = $(id); el.value = v || ''; el.classList.add('auto'); if (isNew) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } });
+  const where = [S.termIn ? 'terminal ' + S.termIn : '', S.gateIn ? 'porte ' + S.gateIn : ''].filter(Boolean).join(' · ');
+  const msg = newG && oldG && S.gateAuto ? 'Changement de porte : ' + oldG + ' → ' + S.gateIn + (S.termIn ? ' (terminal ' + S.termIn + ')' : '') : newG ? 'Ta porte est annoncée : ' + where : 'Ton terminal est annoncé : ' + where;
+  LIVE.lastNews = { at: Date.now(), msg }; toast(msg);
+  try { if (navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch (e) { }
+  return true;
 }
 function liveDue() {
   if (!LS.get('apiKey', '') || !S.flightNo || !S.depDate || !navigator.onLine || document.hidden) return false;
@@ -988,9 +1005,17 @@ $('#randBtn').onclick = () => {
   Object.assign(S.perso, { g, skin: r(SKIN.length), hair: hairs[r(hairs.length)], hairC: r(HAIRC.length), beard: g === 'h' ? BEARDS[r(BEARDS.length)][0] : 'aucune', style: STYLES[r(STYLES.length)][0], top: r(TOPS.length), acc: ACCS[r(ACCS.length)][0] });
   renderPersoOpts(); onConfig();
 };
-[['#depDate', 'depDate'], ['#depTime', 'depTime'], ['#flightNo', 'flightNo'], ['#gateIn', 'gateIn']].forEach(([id, k]) => {
+[['#depDate', 'depDate'], ['#depTime', 'depTime'], ['#flightNo', 'flightNo'], ['#gateIn', 'gateIn'], ['#termIn', 'termIn']].forEach(([id, k]) => {
   const el = $(id); el.value = S[k] || '';
-  el.addEventListener('change', () => { S[k] = el.value.trim(); if (k === 'flightNo' || k === 'gateIn') S[k] = S[k].toUpperCase(); if (k === 'depDate' || k === 'depTime') { S.delay = 0; LS.set('delay', 0); } LS.set(k, S[k]); onConfig(); tripTick(); });
+  if ((k === 'gateIn' || k === 'termIn') && S.gateAuto && S[k]) el.classList.add('auto');
+  el.addEventListener('change', () => {
+    S[k] = el.value.trim(); if (k === 'flightNo' || k === 'gateIn' || k === 'termIn') S[k] = S[k].toUpperCase();
+    if (k === 'depDate' || k === 'depTime') { S.delay = 0; LS.set('delay', 0); }
+    if (k === 'gateIn' || k === 'termIn') { el.classList.remove('auto'); }
+    // autre vol : on efface la porte et le terminal trouvés pour l'ancien
+    if ((k === 'flightNo' || k === 'depDate') && S.gateAuto) { S.gateIn = S.termIn = ''; S.gateAuto = false; LS.set('gateIn', ''); LS.set('termIn', ''); LS.set('gateAuto', false); ['#gateIn', '#termIn'].forEach(i => { $(i).value = ''; $(i).classList.remove('auto'); }); LIVE.lastNews = null; }
+    LS.set(k, S[k]); onConfig(); tripTick();
+  });
 });
 $('#apiKey').value = LS.get('apiKey', ''); $('#apiProv').value = LS.get('apiProv', 'market');
 $('#apiKey').addEventListener('change', e => { LS.set('apiKey', e.target.value.trim()); LIVE.err = ''; LS.set('liveTry', 0); renderLive(); if (e.target.value.trim()) liveCheck(true); });
