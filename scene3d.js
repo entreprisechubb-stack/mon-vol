@@ -622,7 +622,7 @@ function frame(now) {
         else if (tau < t2) { state = 'lift'; x = s.aisleX; z = s.z; yaw = Math.PI; }
         else if (tau < t3) { state = 'walk'; x = s.aisleX + (s.x - s.aisleX) * (tau - t2) / (t3 - t2); z = s.z; yaw = Math.atan2(-(s.x - s.aisleX), 0); }
         if (meP.bag) meP.bag.visible = tau < t1 + 3;
-        window.MV3D.sub = tau < t1 ? 'Avance dans l’allée' : tau < t2 ? 'Range son sac dans le coffre' : tau < t3 ? 'Rejoint sa place' : 'Assis à sa place ' + st.cfg.seat;
+        window.MV3D.sub = tau < t1 ? 'Avance dans l’allée' : tau < t2 ? 'Range son sac dans le coffre' : tau < t3 ? 'Rejoint sa place' : 'Assis à sa place' + (st.cfg.seatLabel ? ' ' + st.cfg.seatLabel : '');
       } else if (meP.bag) meP.bag.visible = false;
       // petits gestes une fois assis
       let item = null;
@@ -715,9 +715,9 @@ function lab(key, txt, v, cls) {
   el.textContent = txt; el.style.display = 'block'; el.style.left = ((p.x + 1) / 2 * w) + 'px'; el.style.top = ((1 - p.y) / 2 * h - 8) + 'px';
 }
 function labels() {
-  const c = st.cfg, m = st.mode, name = (c && c.perso.name) || 'Moi', seat = c ? c.seat : '';
+  const c = st.cfg, m = st.mode, name = (c && c.perso.name) || 'Moi', seat = c ? c.seatLabel : '';
   plane.updateMatrixWorld();
-  lab('me', `${name} · ${seat}`, m === 'ext' ? plane.localToWorld(st.seat.win.clone()) : m === 'cabin' ? (me.visible ? plane.localToWorld(me.position.clone().add(new T.Vector3(0, meP.headY + 0.25 - (meP.state === 'sit' ? 0.42 : 0), 0))) : null) : m === 'globe' ? new T.Vector3(0, R * 0.06, 0) : null, 'me');
+  lab('me', seat ? `${name} · ${seat}` : name, m === 'ext' ? plane.localToWorld(st.seat.win.clone()) : m === 'cabin' ? (me.visible ? plane.localToWorld(me.position.clone().add(new T.Vector3(0, meP.headY + 0.25 - (meP.state === 'sit' ? 0.42 : 0), 0))) : null) : m === 'globe' ? new T.Vector3(0, R * 0.06, 0) : null, 'me');
   apMarks.forEach((a, i) => { const v = m === 'globe' ? a.getWorldPosition(new T.Vector3()) : null; if (v && v.clone().sub(camera.position).dot(v.clone().sub(world.position)) > 0) lab('ap' + i, '', null); else lab('ap' + i, a.userData.code, v); });
   if (apMarks.length < 2) { lab('ap0', '', null); lab('ap1', '', null); }
 }

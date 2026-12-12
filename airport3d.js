@@ -551,9 +551,9 @@ MVA.update = function (dt, now, sched, info) {
   const followPlane = (info && info.followPlane) || key === 'cabine' || key === 'roulage' || key === 'decollage' || key === 'vol' || (key === 'embarquement' && !ms.vis);
   const target = followPlane ? new T.Vector3(ps.x, ps.y + 2, ps.z) : new T.Vector3(ms.x, ms.sit ? 1.0 : 1.25, ms.z);
   const labels = [];
-  if (ms.vis && !(info && info.followPlane)) labels.push({ key: 'ap_me', text: (A.ctx.cfg.perso.name || 'Moi') + ' · ' + A.ctx.cfg.seat, pos: new T.Vector3(ms.x, me.headY + 0.45, ms.z), cls: 'me' });
-  if (followPlane) labels.push({ key: 'ap_plane', text: 'Ton avion · ' + (A.ctx.cfg.flightNo || A.ctx.cfg.seat), pos: new T.Vector3(ps.x, ps.y + 9, ps.z), cls: 'me' });
-  const subs = { cabine: 'À bord · s’installe à la place ' + A.ctx.cfg.seat, roulage: tau < 240 ? 'Portes fermées · la passerelle se retire' : tau < 420 ? 'L’avion est repoussé' : 'L’avion roule vers la piste', decollage: info && info.waiting ? 'En attente de décollage au bout de la piste' : tau < 40 ? 'Accélère sur la piste' : 'Décolle !', vol: 'En vol' };
+  if (ms.vis && !(info && info.followPlane)) labels.push({ key: 'ap_me', text: (A.ctx.cfg.perso.name || 'Moi') + (A.ctx.cfg.seatLabel ? ' · ' + A.ctx.cfg.seatLabel : ''), pos: new T.Vector3(ms.x, me.headY + 0.45, ms.z), cls: 'me' });
+  if (followPlane) labels.push({ key: 'ap_plane', text: 'Ton avion' + ((A.ctx.cfg.flightNo || A.ctx.cfg.seatLabel) ? ' · ' + (A.ctx.cfg.flightNo || A.ctx.cfg.seatLabel) : ''), pos: new T.Vector3(ps.x, ps.y + 9, ps.z), cls: 'me' });
+  const subs = { cabine: 'À bord · s’installe' + (A.ctx.cfg.seatLabel ? ' à la place ' + A.ctx.cfg.seatLabel : ' à sa place'), roulage: tau < 240 ? 'Portes fermées · la passerelle se retire' : tau < 420 ? 'L’avion est repoussé' : 'L’avion roule vers la piste', decollage: info && info.waiting ? 'En attente de décollage au bout de la piste' : tau < 40 ? 'Accélère sur la piste' : 'Décolle !', vol: 'En vol' };
   return { target, follow: followPlane ? 'plane' : 'me', key, tau, Dur, sub: ms.sub || subs[key] || '', labels, inside: !followPlane && ms.z < 29.8 && ms.z > -69.8 && ms.x < 25.8 && ms.x > -25.8, inBridge: ms.vis && ms.x > 26 };
 };
 })();
