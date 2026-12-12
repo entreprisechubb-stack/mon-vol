@@ -233,7 +233,7 @@ MVA.build = function (three, ctx) {
   A.welTex = canvasTex(1024, 160, (x, w, h) => panel(x, w, h, 'Bienvenue à ' + arrVille(), '#ff6a45'));
   sign(A.welTex, 10, 1.56, 0, 6.6, -70.25, Math.PI, scene);
   sign(canvasTex(1024, 128, (x, w, h) => panel(x, w, h, 'Bagages · Baggage claim  ·  Tapis 1 – 2', '#1f3a68')), 8, 1.0, 0, 5.4, -84, 0, scene);
-  sign(canvasTex(512, 96, (x, w, h) => panel(x, w, h, 'Rien à déclarer', '#1e8a4c')), 3.2, 0.6, -21, 2.4, -100, Math.PI / 2, scene);
+  sign(canvasTex(512, 96, (x, w, h) => panel(x, w, h, 'Rien à déclarer', '#1e8a4c')), 2.6, 0.5, -21, 3.4, -100, Math.PI / 2, scene);
   sign(canvasTex(512, 96, (x, w, h) => panel(x, w, h, '← Sortie · Taxis', '#1f3a68')), 4.4, 0.82, -12, 4.6, -88.5, 0, scene);
   sign(canvasTex(512, 96, (x, w, h) => panel(x, w, h, 'Arrivées · Arrivals', '#ff6a45')), 6, 1.1, -26.3, 6.6, -100, -Math.PI / 2, scene);
   A.greetTex = canvasTex(256, 128, (x, w, h) => { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.fillStyle = '#c0392b'; x.font = '700 40px "Barlow Condensed", sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillText(greetText(), w / 2, h / 2); });

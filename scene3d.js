@@ -614,8 +614,8 @@ function frame(now) {
       if (winAir) { const P = MVA.planeObj(); if (cabin.parent !== P) { P.add(cabin); MVA.setInside(true); } me.visible = false; cabin.visible = true; res.window = true; }
       if (res.key !== st.lastAirKey) {
         st.lastAirKey = res.key;
-        const AIRCAM = { arrivee: 0.35, enregistrement: 0.9, securite: 0.6, repas: 2.7, porte: -1.25, embarquement: -1.9, debarquement: 1.3, bagages: -1.15, sortie: 1.25, fin: 0.9 };
-        if (AIRCAM[res.key] != null) Object.assign(orbit.air, { th: AIRCAM[res.key], ph: res.key === 'fin' ? 0.22 : 0.32, d: res.key === 'fin' ? 16 : res.key === 'bagages' ? 6.5 : 5.5 });
+        const AIRCAM = { arrivee: 0.35, enregistrement: 0.9, securite: 0.6, repas: 2.7, porte: -1.25, embarquement: -1.9, debarquement: 1.3, bagages: -1.15, sortie: 1.25, fin: -1.4 };
+        if (AIRCAM[res.key] != null) Object.assign(orbit.air, { th: AIRCAM[res.key], ph: res.key === 'fin' ? 0.28 : 0.32, d: res.key === 'fin' ? 18 : res.key === 'bagages' ? 6.5 : 5.5 });
         if (res.follow === 'plane') Object.assign(orbit.aplane, res.key === 'approche' ? { th: 2.55, ph: 0.1, d: 90 } : res.key === 'atterrissage' ? { th: 2.2, ph: 0.12, d: 75 } : { th: 2.3, ph: 0.22, d: 80 });
       }
       if (st.mode !== st.lastAirMode) { st.lastAirMode = st.mode; if (st.mode === 'ext') Object.assign(orbit.aplane, { th: 2.3, ph: 0.22, d: 80 });
