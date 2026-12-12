@@ -50,7 +50,7 @@ function loadPerso() {
 }
 
 const S = {
-  dep: LS.get('dep', 'CDG'), arr: LS.get('arr', 'JFK'),
+  dep: LS.get('dep', ''), arr: LS.get('arr', ''),
   layout: LS.get('layout', 'long'), seat: LS.get('seat', '23A'),
   perso: loadPerso(),
   track: LS.get('track', []), trackKey: LS.get('trackKey', ''),
@@ -353,7 +353,7 @@ function renderPass() {
   const sc = schedule();
   $('#pDist').textContent = S.depTime ? S.depTime.replace(':', ' h ') : '—';
   $('#pDur').textContent = f ? fmtDur(estHours(f.km)) : '—';
-  $('#pDate').textContent = [S.depDate ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(S.depDate + 'T12:00:00Z')) : new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(new Date()), (S.flightNo || '').toUpperCase(), S.termIn ? 'Terminal ' + S.termIn : '', S.gateIn ? 'Porte ' + S.gateIn : ''].filter(Boolean).join(' · ');
+  $('#pDate').textContent = [S.depDate ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(S.depDate + 'T12:00:00Z')) : '', (S.flightNo || '').toUpperCase(), S.termIn ? 'Terminal ' + S.termIn : '', S.gateIn ? 'Porte ' + S.gateIn : ''].filter(Boolean).join(' · ');
   renderTimeline(sc);
   $('#hdrRoute').textContent = a && b ? `${a.code} → ${b.code} · ${S.seat}` : '';
   $('#sDep').textContent = a ? a.code : '—'; $('#sArr').textContent = b ? b.code : '—';
@@ -986,7 +986,23 @@ setupAC($('#depIn'), $('#depList'), 'dep');
 setupAC($('#arrIn'), $('#arrList'), 'arr');
 $('#depIn').value = AP[S.dep] ? S.dep + ' · ' + AP[S.dep].ville : '';
 $('#arrIn').value = AP[S.arr] ? S.arr + ' · ' + AP[S.arr].ville : '';
-$('#swapBtn').onclick = () => { [S.dep, S.arr] = [S.arr, S.dep]; LS.set('dep', S.dep); LS.set('arr', S.arr); $('#depIn').value = S.dep + ' · ' + AP[S.dep].ville; $('#arrIn').value = S.arr + ' · ' + AP[S.arr].ville; onConfig(); };
+$('#swapBtn').onclick = () => { [S.dep, S.arr] = [S.arr, S.dep]; LS.set('dep', S.dep); LS.set('arr', S.arr); $('#depIn').value = AP[S.dep] ? S.dep + ' · ' + AP[S.dep].ville : ''; $('#arrIn').value = AP[S.arr] ? S.arr + ' · ' + AP[S.arr].ville : ''; onConfig(); };
+// « Nouveau vol » : on efface le trajet, l'heure, le n° de vol, la porte… (le personnage, la place et la clé restent)
+function clearFlight() {
+  stopDemo(); stopGPS();
+  Object.assign(S, { dep: '', arr: '', depDate: '', depTime: '', flightNo: '', termIn: '', gateIn: '', gateAuto: false, delay: 0, track: [], trackKey: '', pos: null, hist: [] });
+  ['dep', 'arr', 'depDate', 'depTime', 'flightNo', 'termIn', 'gateIn', 'trackKey'].forEach(k => LS.set(k, ''));
+  LS.set('gateAuto', false); LS.set('delay', 0); LS.set('track', []); LS.set('live', null); LS.set('liveTry', 0);
+  LIVE.last = null; LIVE.err = ''; LIVE.lastNews = null;
+  ['#depIn', '#arrIn', '#depDate', '#depTime', '#flightNo', '#termIn', '#gateIn'].forEach(id => { const el = $(id); el.value = ''; el.classList.remove('auto', 'flash'); });
+  onConfig(); tripTick(); renderLive(); if (window.MV3D) window.MV3D.update(null, []);
+  window.scrollTo({ top: 0, behavior: 'smooth' }); toast('Vol effacé : entre ton nouveau trajet.');
+}
+$('#newFlight').onclick = e => {
+  const b = e.currentTarget;
+  if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Effacer ce vol ?'; clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Nouveau vol'; }, 4000); return; }
+  clearTimeout(b._t); b.classList.remove('sure'); b.textContent = 'Nouveau vol'; clearFlight();
+};
 $('#layoutSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.layout = b.dataset.l; validSeat(); renderSeatmap(); onConfig(); };
 $('#seatmap').onclick = e => { const b = e.target.closest('.seat'); if (!b) return; S.seat = b.dataset.s; $('#seatmap').querySelectorAll('.seat').forEach(x => x.setAttribute('aria-pressed', x === b)); onConfig(); };
 document.querySelector('.perso').addEventListener('click', e => {
