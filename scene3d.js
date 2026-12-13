@@ -54,7 +54,7 @@ window.MV3D = {
 st.cfg = MV.cfg(); st.pos = MV.S.pos; st.track = MV.trackPts();
 document.querySelectorAll('#modes3d button').forEach(b => b.onclick = () => setMode(b.dataset.m));
 window.MV3D.isAuto = () => st.auto;
-window.MV3D.state = () => ({ mode: st.mode, airView: !!st.airView, airKey: st.air ? st.air.key : null });
+window.MV3D.state = () => ({ mode: st.mode, airView: !!st.airView, airKey: st.air ? st.air.key : null, me: meP ? meP.state : null, cam: camera ? camera.position.toArray().map(v => +v.toFixed(3)) : null });
 const HINTS = { airport: 'Ton parcours en temps réel · glisse pour tourner, pince pour zoomer', ext: "Glisse pour tourner autour de l'avion · pince pour zoomer", cabin: 'Ta place · glisse pour tourner autour de toi', window: 'Par le hublot · glisse pour regarder dehors', globe: 'La Terre en ce moment · jour et nuit réels' };
 function setMode(m, auto) {
   if (!auto) st.auto = m === 'airport';
@@ -528,7 +528,10 @@ function placeCamera(res) {
     const g = st.geo, s = st.seat; plane.updateMatrixWorld();
     const up = new T.Vector3(0, 1, 0).transformDirection(plane.matrixWorld);
     if (m === 'cabin') {
-      const head = me && me.visible && meP ? me.position.clone().add(new T.Vector3(0, meP.state === 'sit' ? 1.27 : meP.headY - 0.05, 0)) : s.head;
+      const want = me && me.visible && meP ? me.position.clone().add(new T.Vector3(0, /^sit/.test(meP.state) ? 1.27 : meP.headY - 0.05, 0)) : s.head.clone();
+      // la caméra suit la tête en douceur (pas de saut quand ton personnage se lève ou bouge)
+      if (!st.headS || st.headS.distanceTo(want) > 1.5) st.headS = want.clone(); else st.headS.lerp(want, st.headK || 0.1);
+      const head = st.headS.clone();
       const loc = sph(orbit.cabin).add(head);
       loc.x = Math.max(-g.wall + 0.12, Math.min(g.wall - 0.12, loc.x)); loc.y = Math.max(g.yF + 0.25, Math.min(g.yC - 0.08, loc.y)); loc.z = Math.max(g.zF + 0.15, Math.min(g.zB - 0.15, loc.z));
       camera.position.copy(plane.localToWorld(loc)); camera.up.copy(up); camera.lookAt(plane.localToWorld(head.clone()));
@@ -613,7 +616,7 @@ function frame(now) {
     if (!plane) return;
     const el = $('#three'), w = el.clientWidth, h = el.clientHeight;
     if (renderer.domElement.width !== Math.round(w * renderer.getPixelRatio()) || renderer.domElement.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
-    frameId++;
+    frameId++; st.headK = 1 - Math.exp(-dt * 4);
     // ton parcours : quelle étape maintenant ?
     let nowMs = MV.now ? MV.now() : Date.now(), sch = MV.schedule ? MV.schedule() : null, ph = sch ? MV.phaseAt(nowMs) : null;
     let info = null, key = ph ? ph.key : null;
@@ -684,7 +687,7 @@ function frame(now) {
       // petits gestes une fois assis
       let item = null;
       if (state === 'sitPhone') item = 'phone';
-      if (state === 'sit' && !before && !deb) { const c = (nowMs / 1000) % 50; if (c < 12) { state = 'sitPhone'; item = 'phone'; } else if (c > 22 && c < 25) state = 'sitStretch'; else if (c > 33 && c < 38) yaw = -s.side * 0.35; }
+      if (state === 'sit' && !before && !deb) { const c = (Date.now() / 1000) % 50; if (c < 12) { state = 'sitPhone'; item = 'phone'; } else if (c > 22 && c < 25) state = 'sitStretch'; else if (c > 33 && c < 38) yaw = -s.side * 0.35; }
       if (meP.itemKind !== item) { window.MVP.hold(meP, item); meP.itemKind = item; }
       me.position.set(x, g2.yF, z); me.rotation.y = yaw; meP.state = state; meP.speed = 0.8; meP.update(dt);
       // les autres passagers montent au fur et à mesure
@@ -783,7 +786,7 @@ function lab(key, txt, v, cls) {
 function labels() {
   const c = st.cfg, m = st.mode, name = (c && c.perso.name) || 'Moi', seat = c ? c.seatLabel : '';
   plane.updateMatrixWorld();
-  lab('me', seat ? `${name} · ${seat}` : name, m === 'ext' ? plane.localToWorld(st.seat.win.clone()) : m === 'cabin' ? (me.visible ? plane.localToWorld(me.position.clone().add(new T.Vector3(0, meP.headY + 0.25 - (meP.state === 'sit' ? 0.42 : 0), 0))) : null) : m === 'globe' ? new T.Vector3(0, R * 0.06, 0) : null, 'me');
+  lab('me', seat ? `${name} · ${seat}` : name, m === 'ext' ? plane.localToWorld(st.seat.win.clone()) : m === 'cabin' ? (me.visible ? plane.localToWorld(me.position.clone().add(new T.Vector3(0, meP.headY + 0.25 - (/^sit/.test(meP.state) ? 0.42 : 0), 0))) : null) : m === 'globe' ? new T.Vector3(0, R * 0.06, 0) : null, 'me');
   apMarks.forEach((a, i) => { const v = m === 'globe' ? a.getWorldPosition(new T.Vector3()) : null; if (v && v.clone().sub(camera.position).dot(v.clone().sub(world.position)) > 0) lab('ap' + i, '', null); else lab('ap' + i, a.userData.code, v); });
   if (apMarks.length < 2) { lab('ap0', '', null); lab('ap1', '', null); }
 }
