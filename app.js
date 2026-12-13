@@ -914,7 +914,7 @@ function updateStats() {
     const arrived = left < 8 && kmh < 60;
     const useV = kmh > 650 || (left < 250 && kmh > 150);
     const hrs = arrived ? 0 : useV ? left / kmh + Math.min(0.25, left / 2000) : left / 820 + (done < 150 ? 0.1 : 0.3);
-    const eta = new Date(Date.now() + hrs * 3600e3);
+    const eta = new Date(vNow() + hrs * 3600e3);
     setT('tRem', arrived ? 'Arrivé' : fmtDur(hrs), arrived ? 'bienvenue à ' + f.b.ville : useV ? 'à cette vitesse' : 'estimé');
     setT('tEta', arrived ? '—' : fmtTime(eta, f.b.tz), 'heure de ' + f.b.ville);
     setT('tLoc', fmtTime(new Date(), f.b.tz), 'chez toi ' + fmtTime(new Date()));
