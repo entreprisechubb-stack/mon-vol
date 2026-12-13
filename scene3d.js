@@ -54,6 +54,7 @@ window.MV3D = {
 st.cfg = MV.cfg(); st.pos = MV.S.pos; st.track = MV.trackPts();
 document.querySelectorAll('#modes3d button').forEach(b => b.onclick = () => setMode(b.dataset.m));
 window.MV3D.isAuto = () => st.auto;
+window.MV3D.state = () => ({ mode: st.mode, airView: !!st.airView, airKey: st.air ? st.air.key : null });
 const HINTS = { airport: 'Ton parcours en temps réel · glisse pour tourner, pince pour zoomer', ext: "Glisse pour tourner autour de l'avion · pince pour zoomer", cabin: 'Ta place · glisse pour tourner autour de toi', window: 'Par le hublot · glisse pour regarder dehors', globe: 'La Terre en ce moment · jour et nuit réels' };
 function setMode(m, auto) {
   if (!auto) st.auto = m === 'airport';
@@ -614,10 +615,13 @@ function frame(now) {
     if (renderer.domElement.width !== Math.round(w * renderer.getPixelRatio()) || renderer.domElement.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
     frameId++;
     // ton parcours : quelle étape maintenant ?
-    const nowMs = Date.now(), sch = MV.schedule ? MV.schedule() : null, ph = sch ? MV.phaseAt(nowMs) : null;
+    let nowMs = MV.now ? MV.now() : Date.now(), sch = MV.schedule ? MV.schedule() : null, ph = sch ? MV.phaseAt(nowMs) : null;
     let info = null, key = ph ? ph.key : null;
+    // le GPS dit que tu voles : l'avion vole, même si l'horaire n'est pas à jour
+    if (MV.gpsFlying && MV.gpsFlying() && key && !['decollage', 'vol', 'approche', 'atterrissage'].includes(key)) { key = 'vol'; ph = Object.assign({}, ph, { key: 'vol', label: 'En vol', tau: 0, dur: 600 }); }
     if (key === 'decollage' || key === 'vol') {
       const gps = MV.S.src === 'gps' && MV.S.pos;
+      if (gps && !st.rollT && (MV.S.pos.spd || 0) > 110) st.rollT = nowMs - 180000; // déjà en l'air quand tu ouvres : pas de décollage à rejouer
       if (gps && !st.rollT && (MV.S.pos.spd || 0) < 35) info = { hold: true, holdTau: 0, waiting: true, forceKey: 'decollage' };
       else if (gps) { if (!st.rollT) st.rollT = nowMs; const tr = (nowMs - st.rollT) / 1000; if (tr < 180) info = { hold: true, holdTau: tr, forceKey: 'decollage' }; }
       if (info) key = 'decollage';
@@ -733,7 +737,7 @@ function frame(now) {
     plane.rotation.set(pitch, 0, -bank);
 
     // soleil, ciel, lumières
-    const [sLa, sLo] = sunLL(Date.now());
+    const [sLa, sLo] = sunLL(MV.now ? MV.now() : Date.now());
     const sun = latLon(sLa, sLo, 1).applyQuaternion(world.quaternion);
     sunLight.position.copy(sun).multiplyScalar(1000); sunLight.target.position.set(0, 0, 0);
     const sinEl = sun.y, k = skyColors(sinEl);

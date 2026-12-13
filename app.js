@@ -343,6 +343,7 @@ function routeClock() {
   const P = flightProfile(f.km), s = schedule(), p = S.pos, v = p && p.spd ? p.spd / 1000 : 0;
   if (p && (S.src === 'gps' || S.src === 'demo' || S.src === 'sched')) {
     const a = Math.max(0, Math.min(f.km, alongCross(f, p.lat, p.lon).at));
+    if (s && S.src === 'demo') return { now: a, t: d => s.D + P.tAt(d) * 1000, live: 'demo', sched: true };
     if (v > 0.15 && S.src !== 'sched') return { now: a, t: d => Date.now() + (d - a) / v * 1000, live: S.src };
     if (s && S.src === 'sched') return { now: a, t: d => s.D + P.tAt(d) * 1000 };
     const tm = P.tAt(a); return { now: a, t: d => Date.now() + (P.tAt(d) - tm) * 1000 };
@@ -384,7 +385,7 @@ function renderRoute(force) {
   const list = ROUTE.all ? items.map((it, i) => [it, i]) : items.map((it, i) => [it, i]).filter(([, i]) => i >= Math.max(0, nextI - 1) && i < Math.max(0, nextI - 1) + 5);
   $('#routeList').innerHTML = list.map(([it, i]) => row(it, i)).join('') + (CITIES.list ? '' : '<li class="msg">Ouvre l’appli une fois avec internet pour enregistrer la liste des villes.</li>');
   $('#routeAll').textContent = ROUTE.all ? 'Réduire' : 'Tout voir (' + items.length + ')';
-  $('#routeSrc').textContent = !clk || !clk.t ? 'Mets la date et l’heure du vol pour voir les heures de passage.' : clk.live === 'gps' ? 'Heures calculées avec ta vitesse GPS.' : clk.live ? 'Heures calculées avec la vitesse de l’avion de démo.' : 'Heures prévues d’après l’horaire (la route réelle peut varier un peu).';
+  $('#routeSrc').textContent = !clk || !clk.t ? 'Mets la date et l’heure du vol pour voir les heures de passage.' : clk.live === 'gps' ? 'Heures calculées avec ta vitesse GPS.' : clk.sched ? 'Vol de démo : heures d’après l’horaire de ton vol.' : clk.live ? 'Heures calculées avec la vitesse de l’avion de démo.' : 'Heures prévues d’après l’horaire (la route réelle peut varier un peu).';
   // prochain point dans la vue 3D
   const nx = items[nextI];
   $('#dNext').textContent = nx && clk && clk.t && clk.now >= 0 ? 'Prochain : ' + (nx.type === 'border' || nx.type === 'coast' ? nx.nom + ' ' + flag(nx.cc) : nx.type === 'city' ? nx.nom + (Math.abs(nx.xt) > urbanR(nx.pop) ? (nx.xt > 0 ? ' (à droite)' : ' (à gauche)') : '') : nx.nom) + ' · ' + fmtTime(new Date(clk.t(nx.d))) : '';
@@ -464,7 +465,7 @@ document.addEventListener('click', e => {
 // heure du toucher des roues : détecté par le GPS, sinon estimé (GPS en vol), sinon d'après l'horaire
 function landingTime(D) {
   const f = flight(); if (!f) return null;
-  const ld = landMark(); if (ld) return ld.t;
+  const ld = S.src !== 'demo' && landMark(); if (ld) return ld.t;
   const p = S.pos;
   if (S.src === 'gps' && p && (p.spd || 0) > 60) { const rem = hav(p.lat, p.lon, f.b.lat, f.b.lon); return Date.now() + rem / (Math.min(p.spd, 240) / 1000) * 1.08 * 1000 + 30000; }
   return D + flightProfile(f.km).T * 1000;
@@ -632,6 +633,7 @@ const cfg = () => ({ layout: L(), layoutKey: S.layout, seat: seat3d(), seatLabel
 /* ---------- position : GPS réel ou démo ---------- */
 function feed(fx) {
   const prev = S.pos;
+  if (fx.src === 'gps' && prev && prev.src === 'sched') S.hist = [];
   S.hist.push(fx); while (S.hist.length > 12) S.hist.shift();
   const old = S.hist.find(h => fx.t - h.t >= 4000) || S.hist[0];
   const dt = (fx.t - old.t) / 1000;
@@ -685,6 +687,15 @@ function stopGPS(keep) {
 
 /* vol de démo : un vol réaliste simulé le long de la route */
 const demo = { on: false, t: 0, T: 0, speed: 60, timer: null, last: 0, track: [] };
+// le vrai GPS dit que l'avion vole (plus de 320 km/h) : ça prime sur l'horaire
+const gpsFlying = () => { const q = S.pos; return S.src === 'gps' && !!q && q.src === 'gps' && Date.now() - q.t < 120000 && (q.spd || 0) > 90; };
+const AIR_KEYS = ['decollage', 'vol', 'approche', 'atterrissage'];
+const DEMO_ARR = 1620; // après le toucher : roulage, débarquement, bagages, sortie
+// horloge du vol : la vraie heure, ou celle du vol de démo (début de la démo = décollage prévu)
+function vNow() {
+  if (S.src === 'demo' && demo.on) { const s = schedule(); if (s) return s.D + demo.t * 1000; }
+  return Date.now();
+}
 function demoAt(t, TT) {
   const f = flight(); if (!f) return null;
   const T = TT || demo.T, Lk = f.km, a = Math.min(1500, T * 0.2), b = Math.min(1800, T * 0.25);
@@ -707,11 +718,11 @@ function startDemo() {
   tickDemo(); switchTab('map');
 }
 function tickDemo() {
-  const now = performance.now(); demo.t = Math.min(demo.T, demo.t + (now - demo.last) / 1000 * demo.speed); demo.last = now;
-  const n = 80; demo.track = [];
-  for (let i = 0; i <= n; i++) { const p = demoAt(demo.t * i / n); demo.track.push([p.lat, p.lon, p.alt, 0]); }
-  $('#demoSlider').value = Math.round(demo.t / demo.T * 1000);
-  const p = demoAt(demo.t); if (p) { if (demo.t >= demo.T) { p.spd = 0; p.alt = 0; } feed(p); }
+  const now = performance.now(); demo.t = Math.min(demo.T + DEMO_ARR, demo.t + (now - demo.last) / 1000 * demo.speed); demo.last = now;
+  const n = 80, tf = Math.min(demo.t, demo.T); demo.track = [];
+  for (let i = 0; i <= n; i++) { const p = demoAt(tf * i / n); demo.track.push([p.lat, p.lon, p.alt, 0]); }
+  $('#demoSlider').value = Math.round(tf / demo.T * 1000);
+  const p = demoAt(tf); if (p) { if (demo.t >= demo.T) { p.spd = 0; p.alt = 0; } feed(p); }
 }
 function stopDemo() {
   if (!demo.on) return;
@@ -721,11 +732,15 @@ function stopDemo() {
 
 /* position estimée d'après l'horaire, quand le GPS n'est pas allumé */
 function estTick() {
-  if (S.src === 'gps' || S.src === 'demo') return;
+  if (S.src === 'demo') return;
+  // GPS allumé mais sans signal depuis 2 min (fréquent dans l'avion) : on montre la position estimée en attendant
+  const gpsWait = S.src === 'gps' && (!S.pos || S.pos.src !== 'gps' || Date.now() - S.pos.t > 120000);
+  if (S.src === 'gps' && !gpsWait) return;
   const s = schedule(), f = flight();
   const el = s && f ? (Date.now() - s.D) / 1000 : -1, TT = f ? f.km / 0.236 + 1500 : 0;
   if (s && f && el > 150 && el < TT && !landMark()) {
     const p = demoAt(el, TT); if (!p) return; p.src = 'sched'; p.t = Date.now();
+    if (gpsWait) { if (S.pos && S.pos.src === 'gps') S.hist = []; setPill('wait', 'Recherche GPS · position estimée'); feed(p); return; }
     if (S.src !== 'sched') { S.src = 'sched'; S.hist = []; }
     setPill('demo', 'Position estimée'); feed(p);
   } else if (S.src === 'sched') { S.src = 'off'; S.pos = null; setPill('', 'GPS arrêté'); updateStats(); drawMap(); if (window.MV3D) window.MV3D.update(null, []); }
@@ -736,21 +751,23 @@ function renderTimeline(s) {
   const box = $('#timeline'); if (!box) return;
   const f = flight();
   if (!s) { box.innerHTML = '<li class="mute">Entre la date et l’heure de départ pour voir ton parcours, étape par étape.</li>'; return; }
-  const now = Date.now(), ph = phaseAt(now);
+  const now = vNow(), ph = phaseAt(now);
   box.innerHTML = s.steps.map((st, i) => `${st.key === 'approche' ? '<li class="sep">À l’arrivée · heure de ' + esc(f.b.ville) + '</li>' : ''}<li class="${ph && ph.i === i ? 'cur' : st.t < now ? 'done' : ''}"><b class="num">${fmtClock(st.t, st.arr ? f.b.tz : f.a.tz)}</b><span>${esc(st.label)}</span></li>`).join('');
 }
 function tripTick() {
   renderMarks();
   const s = schedule(), box = $('#trip'), v3 = $('#v-3d');
-  const ph = s ? phaseAt(Date.now()) : null, show = !!s && ph && ph.key !== 'vol';
+  const now = vNow(); let ph = s ? phaseAt(now) : null;
+  const gpsAir = !!ph && gpsFlying() && !AIR_KEYS.includes(ph.key); if (gpsAir) ph = Object.assign({}, ph, { key: 'vol', label: 'En vol' });
+  const show = !!s && ph && ph.key !== 'vol';
   v3.classList.toggle('trip-on', !!show || (window.MV3D && window.MV3D.isAuto && $('#v-3d').classList.contains('airport')));
   if (!s) { $('#tripStep').textContent = 'Ton parcours à l’aéroport'; $('#tripSub').textContent = 'Entre la date et l’heure de départ dans Mon vol pour le suivre en temps réel.'; $('#tripNext').textContent = ''; $('#tripCount').textContent = ''; return; }
-  const f = flight(), tz = f.a.tz, left = s.D - Date.now();
+  const f = flight(), tz = f.a.tz, left = s.D - now;
   $('#tripStep').textContent = ph.key === 'avant' ? 'Ton parcours commence à ' + fmtClock(s.steps[0].t, tz) : ph.label;
   $('#tripSub').textContent = (window.MV3D && window.MV3D.sub) || (ph.key === 'avant' ? 'Ton personnage arrivera à l’aéroport à ce moment-là.' : '');
   $('#tripNext').textContent = ph.next ? 'Ensuite : ' + ph.next.label + ' à ' + fmtClock(ph.next.t, ph.next.arr ? f.b.tz : tz) : '';
-  const toLand = s.TL ? s.TL - Date.now() : 0;
-  $('#tripCount').textContent = left > 0 ? 'Départ dans ' + fmtDur(left / 3600e3) + ' (' + fmtClock(s.D, tz) + ')' : toLand > 0 ? 'Atterrissage dans ' + fmtDur(toLand / 3600e3) + ' (' + fmtClock(s.TL, f.b.tz) + ' à ' + f.b.ville + ')' : s.TL ? 'Atterri à ' + fmtClock(s.TL, f.b.tz) + ' (heure de ' + f.b.ville + ')' : 'Parti à ' + fmtClock(s.D, tz);
+  const toLand = s.TL ? s.TL - now : 0;
+  $('#tripCount').textContent = gpsAir ? 'En vol d’après ton GPS · l’horaire entré n’est pas à jour' : left > 0 ? 'Départ dans ' + fmtDur(left / 3600e3) + ' (' + fmtClock(s.D, tz) + ')' : toLand > 0 ? 'Atterrissage dans ' + fmtDur(toLand / 3600e3) + ' (' + fmtClock(s.TL, f.b.tz) + ' à ' + f.b.ville + ')' : s.TL ? 'Atterri à ' + fmtClock(s.TL, f.b.tz) + ' (heure de ' + f.b.ville + ')' : 'Parti à ' + fmtClock(s.D, tz);
   if (S.tab === 'vol') renderTimeline(s);
   box.dataset.delay = s.delay;
   const lb = liveBadge(), di = $('#delayInfo');
@@ -1352,7 +1369,7 @@ $('#sheetGrab').onclick = () => { $('#sheet').classList.toggle('mini'); drawMap(
   $('#trkClear').onclick = () => { S.track = []; LS.set('track', []); drawMap(); if (window.MV3D) window.MV3D.update(S.pos, []); };
 })();
 
-window.MV = { S, AP, LAYOUTS, WORLD, URLS, inFrame, hav, cfg, flight, trackPts, placeName, mx, my, schedule, phaseAt };
+window.MV = { S, AP, LAYOUTS, WORLD, URLS, inFrame, hav, cfg, flight, trackPts, placeName, mx, my, schedule, phaseAt, now: vNow, gpsFlying };
 if (inFrame) $('#previewNote').hidden = false;
 validSeat(); renderSeatmap(); renderPersoOpts(); renderPass(); fitRoute(); updateStats(); checkInstall(); checkTiles(); setLayer(map.layer);
 $('#tilesBtn').onclick = downloadTiles;
